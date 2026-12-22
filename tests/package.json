@@ -1,0 +1,12 @@
+{
+  "name": "svoya-igra-tests",
+  "private": true,
+  "description": "Локальные тесты: свой PeerJS-сервер, свой MQTT-брокер и браузерный прогон игры",
+  "scripts": {
+    "peer": "node peer-server.js",
+    "broker": "node mqtt-broker.js",
+    "fuzzy": "node fuzzy.js",
+    "e2e": "node e2e.js"
+  },
+  "devDependencies": { "peer": "^1.0.2", "aedes": "^0.51.0", "websocket-stream": "^5.5.2", "playwright-core": "^1.49.0" }
+}

@@ -1,0 +1,162 @@
+'use strict';
+// Отрисовка «сцены» — одинаково у всех участников.
+(function () {
+  const { esc } = G;
+  const MEDIA = G.MEDIA = {};
+  let soundTipShown = false;
+
+  function setMedia(key, buf, mime) { if (!MEDIA[key]) MEDIA[key] = URL.createObjectURL(new Blob([buf], { type: mime })); fillMedia(); }
+  function fillMedia() {
+    G.$$('[data-key]').forEach(el => {
+      const u = MEDIA[el.dataset.key]; if (!u || el.dataset.ok) return;
+      el.dataset.ok = 1; el.src = u; el.closest('.ld') && el.closest('.ld').classList.remove('ld');
+      if ((el.tagName === 'AUDIO' || el.tagName === 'VIDEO') && el.dataset.auto && !el.closest('.tw-hide')) playEl(el);
+    });
+  }
+  function playEl(m) { if (G.SND.muted) m.muted = true; m.play().catch(() => soundTip()); }
+  function soundTip() {
+    if (soundTipShown || G.$('#soundtip')) return; soundTipShown = true;
+    const d = document.createElement('div'); d.className = 'overlay'; d.id = 'soundtip'; d.innerHTML = '<div>🔊 Нажмите, чтобы включить звук</div>';
+    d.onclick = () => { d.remove(); soundTipShown = false; G.$$('#stage audio[data-auto], #stage video[data-auto]').forEach(m => m.play().catch(() => {})); };
+    document.body.appendChild(d);
+  }
+  function replayMedia() { G.$$('#stage audio, #stage video').forEach(m => { m.currentTime = 0; m.play().catch(() => {}); }); }
+
+  function itemHTML(it, auto) {
+    if (it.type === 'text' || it.type === 'say') return `<div class="qtext">${esc(it.v)}</div>`;
+    let src;
+    if (it.key) src = `data-key="${esc(it.key)}"`;
+    else if (/^https?:\/\//.test(it.v || '')) src = `src="${esc(it.v)}"`;
+    else return `<div class="missing">[нет файла в пакете: ${esc(it.v)}]</div>`;
+    const a = auto ? 'data-auto="1"' : '';
+    const ld = it.key && !MEDIA[it.key] ? ' ld' : '';
+    if (it.type === 'image') return `<div class="mw${ld}"><img class="m" ${src} alt=""></div>`;
+    if (it.type === 'audio') return `<div class="mw aud${ld}"><div class="note">🎵</div><audio class="m" ${src} ${a} controls></audio></div>`;
+    if (it.type === 'video') return `<div class="mw${ld}"><video class="m" ${src} ${a} playsinline controls></video></div>`;
+    if (it.type === 'html') return `<div class="mw${ld}"><iframe class="m" ${src} sandbox="allow-scripts"></iframe></div>`;
+    return `<div class="qtext">${esc(it.v)}</div>`;
+  }
+  const nm = (P, id) => { const m = P.members.find(x => x.id === id); return m ? m.name : '—'; };
+  const av = (P, id) => { const m = P.members.find(x => x.id === id); return m ? `<span class="av" style="--c:${esc(m.color)}">${m.avatar}</span>` : ''; };
+
+  function stageHTML(P, me) {
+    const head = P.head ? `<div class="head"><span>${esc(P.head.theme)}</span>${P.head.price !== '' && P.head.price != null ? `<b>${esc(P.head.price)}</b>` : ''}${P.head.label ? `<i>${esc(P.head.label)}</i>` : ''}</div>` : '';
+    const isHost = me && me.host;
+    switch (P.v) {
+      case 'lobby': {
+        const pl = P.members.filter(m => m.role === 'player'), sp = P.members.filter(m => m.role === 'spectator'), sh = P.members.find(m => m.role === 'showman');
+        return `<div class="lobby"><div class="pk">${P.logo ? `<div class="logo">${itemHTML(P.logo)}</div>` : ''}<h1>${esc(P.pkg.name)}</h1>${P.pkg.authors ? `<p class="dim">Авторы: ${esc(P.pkg.authors)}</p>` : ''}
+          <p class="dim">${P.rounds.length} раунд(а) · ${P.rules.auto ? '🤖 автоведущий' : '🎤 ведущий: ' + esc(sh ? sh.name : 'ещё нет')}</p></div>
+          <div class="seats">${pl.map(m => `<div class="seat">${av(P, m.id)}<b>${esc(m.name)}</b>${m.online ? '' : '<small>не в сети</small>'}</div>`).join('') || '<div class="dim">Ждём игроков…</div>'}</div>
+          ${sp.length ? `<p class="dim">Зрители: ${sp.map(m => esc(m.name)).join(', ')}</p>` : ''}
+          <div class="invite-hint">Позовите друзей: кнопка <b>🔗 Пригласить</b> вверху — ссылка и QR-код. Код комнаты <b class="code">${esc(P.code)}</b></div></div>`;
+      }
+      case 'roundIntro': return `<div class="intro"><div class="rnum">Раунд ${P.round.i + 1} из ${P.round.n}</div><h1>${esc(P.round.name)}</h1><div class="tlist">${P.round.themes.map(t => `<span>${esc(t)}</span>`).join('')}</div></div>`;
+      case 'roundEnd': return `<div class="intro"><h1>Раунд «${esc(P.round.name)}» окончен</h1>${standings(P)}</div>`;
+      case 'board': {
+        const canPick = isHost || (me && P.chooser === me.id);
+        let h = `<div class="rname">${esc(P.round.name)}</div><div class="board" style="--cols:${Math.max(...P.board.map(t => t.cells.length))}">`;
+        P.board.forEach((T, ti) => { h += `<div class="th">${esc(T.name)}</div>` + T.cells.map((c, qi) => c.x ? `<div class="cell x"></div>` : `<div class="cell ${canPick ? 'can' : ''}" data-cell="${ti},${qi}">${c.p}</div>`).join(''); });
+        return h + '</div>';
+      }
+      case 'finalRemove': return `<div class="rname">${esc(P.round.name)}</div><div class="sub">Убираем темы по очереди. Сейчас убирает: ${av(P, P.removeTurn)} <b>${esc(nm(P, P.removeTurn))}</b></div><div class="fthemes">` +
+        P.fthemes.map((t, i) => `<div class="fth ${t.x ? 'x' : ''} ${!t.x && (isHost || (me && me.id === P.removeTurn)) ? 'can' : ''}" data-ft="${i}">${esc(t.name)}</div>`).join('') + '</div>';
+      case 'cat': return head + `<div class="big">🐱 Кот в мешке!</div><div class="sub">Тема: <b>${esc(P.special.theme)}</b> · цена ${esc(P.special.price)}${P.catRangeTxt || ''}</div>
+        <div class="sub">${av(P, P.cat.from)} <b>${esc(nm(P, P.cat.from))}</b> выбирает, кому отдать кота</div>
+        ${me && (me.id === P.cat.from || isHost) ? `<div class="pickrow">${P.cat.cands.map(id => `<button class="pbtn" data-give="${esc(id)}">${av(P, id)} ${esc(nm(P, id))}</button>`).join('')}</div>` : ''}`;
+      case 'catPrice': return head + `<div class="big">🐱 Выбор цены</div><div class="sub">${esc(nm(P, P.answerer))} выбирает цену от ${P.catRange.min} до ${P.catRange.max}</div>`;
+      case 'auction': {
+        const A = P.auction;
+        return head + `<div class="big">💰 Аукцион</div><div class="sub">Тема: <b>${esc(P.special.theme)}</b> · стартовая цена ${esc(P.special.price)}</div>
+          <div class="bids">${A.order.map(id => `<div class="bid ${A.turn === id ? 'turn' : ''} ${A.passed.includes(id) ? 'pass' : ''} ${A.high && A.high.id === id ? 'high' : ''}">${av(P, id)}<b>${esc(nm(P, id))}</b><span>${A.high && A.high.id === id ? (A.allin && A.high.id === id ? 'ва-банк ' : '') + A.high.v : A.passed.includes(id) ? 'пас' : A.turn === id ? 'думает…' : ''}</span></div>`).join('')}</div>`;
+      }
+      case 'special': return head + `<div class="big">${esc(P.special.label)}</div><div class="sub">Тема: <b>${esc(P.special.theme)}</b>${P.special.price ? ' · цена ' + esc(P.special.price) : ''}</div>` + (P.answerer ? `<div class="sub">Отвечает: ${av(P, P.answerer)} <b>${esc(nm(P, P.answerer))}</b></div>` : '');
+      case 'stakes': return head + `<div class="big">🎲 Делайте ставки</div><div class="sub">Тема: <b>${esc(P.head.theme)}</b></div><div class="sub">Ставки сделали: ${P.staked.map(id => esc(nm(P, id))).join(', ') || '—'}</div>`;
+      case 'question': case 'answer': {
+        const rev = P.v === 'answer'; let h = head;
+        if (!rev) {
+          if (P.point) h += P.items.map(i => i.type === 'image' ? `<div class="pt">${itemHTML(i)}</div>` : itemHTML(i, true)).join('');
+          else h += P.items.map(i => itemHTML(i, true)).join('');
+          if (P.opts) h += '<div class="opts">' + P.opts.map(o => `<div class="opt" data-opt="${esc(o.l)}"><b>${esc(o.l)}</b>${o.items.map(i => i.type === 'text' ? `<span>${esc(i.v)}</span>` : itemHTML(i)).join('')}</div>`).join('') + '</div>';
+          if (P.point) h += '<div class="sub small">Ответ — место на картинке</div>';
+          return h;
+        }
+        if (P.point) {
+          h += P.items.filter(i => i.type === 'text').map(i => itemHTML(i)).join('');
+          const img = P.items.find(i => i.type === 'image');
+          if (img) h += `<div class="pt">${itemHTML(img)}${(P.answers || []).filter(a => a.pt).map(a => `<div class="pp ${a.m === 'r' ? 'r' : a.m === 'w' ? 'w' : ''}" style="left:${a.pt[0] * 100}%;top:${a.pt[1] * 100}%"><span>${esc(a.name)}</span></div>`).join('')}${P.ans.pt ? `<div class="mk" style="left:${P.ans.pt[0] * 100}%;top:${P.ans.pt[1] * 100}%"></div>` : ''}</div>`;
+        } else if (P.opts) {
+          h += P.items.filter(i => i.type === 'text').map(i => itemHTML(i)).join('');
+          h += '<div class="opts">' + P.opts.map(o => `<div class="opt ${P.ans.sel === o.l ? 'right' : ''}"><b>${esc(o.l)}</b>${o.items.map(i => i.type === 'text' ? `<span>${esc(i.v)}</span>` : itemHTML(i)).join('')}</div>`).join('') + '</div>';
+        }
+        if (!P.point) {
+          let at = P.ans.right.join(' / ');
+          if (P.ans.sel && P.opts) { const o = P.opts.find(o => o.l === P.ans.sel); at = P.ans.sel + (o ? ' — ' + o.items.filter(i => i.type === 'text').map(i => i.v).join(' ') : ''); }
+          h += `<div class="answer">${esc(at)}</div>`;
+        }
+        if (P.ans.comment) h += `<div class="comment">${esc(P.ans.comment)}</div>`;
+        if (P.textMode && P.answers && P.answers.length) h += '<div class="answers">' + P.answers.map(a => `<div class="${a.m || ''}">${av(P, a.id)}<b>${esc(a.name)}</b><span class="grow">${esc(a.text || (a.pt ? '📍' : '—'))}</span>${a.stake != null ? `<span class="dim">ставка ${a.stake}</span>` : ''}<span>${a.m === 'r' ? '✅' : a.m === 'w' ? '❌' : ''}</span></div>`).join('') + '</div>';
+        h += P.ans.items.map(i => itemHTML(i, true)).join('');
+        return h;
+      }
+      case 'results': return `<div class="intro"><h1>🏆 Итоги игры</h1>${standings(P)}${statsTable(P)}</div>`;
+    }
+    return '';
+  }
+  function standings(P) {
+    const ps = P.members.filter(m => m.role === 'player').sort((a, b) => b.score - a.score);
+    return `<div class="podium">${ps.map((m, i) => `<div class="pl p${i}"><span class="place">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="av big" style="--c:${esc(m.color)}">${m.avatar}</span><b>${esc(m.name)}</b><span class="sc">${m.score}</span></div>`).join('')}</div>`;
+  }
+  function statsTable(P) {
+    if (!P.stats || !P.stats.length) return '';
+    const best = (k, f) => { let b = null; for (const s of P.stats) if (s[k] != null && (b == null || f(s[k], b[k]))) b = s; return b; };
+    const fast = best('rt', (a, b) => a < b), acc = best('r', (a, b) => a > b), big = best('best', (a, b) => a > b), btn = best('first', (a, b) => a > b);
+    const award = (b, t, v) => b ? `<div class="award"><span>${t}</span><b>${esc(b.name)}</b><small>${v}</small></div>` : '';
+    return `<div class="awards">${award(fast, '⚡ Самая быстрая кнопка', fast && fast.rt != null ? (fast.rt / 1000).toFixed(2) + ' с в среднем' : '')}${award(acc, '🎯 Больше всех верных', acc ? acc.r + ' ответов' : '')}${award(big, '💎 Самый крупный куш', big ? '+' + big.best : '')}${award(btn, '🔔 Чаще всех жал первым', btn ? btn.first + ' раз' : '')}</div>
+      <table class="stats"><tr><th>Игрок</th><th>Счёт</th><th>Верно</th><th>Неверно</th><th>Первым</th><th>Реакция</th></tr>${P.stats.sort((a, b) => b.score - a.score).map(s => `<tr><td>${s.avatar} ${esc(s.name)}</td><td>${s.score}</td><td>${s.r}</td><td>${s.w}</td><td>${s.first}</td><td>${s.rt != null ? (s.rt / 1000).toFixed(2) + ' с' : '—'}</td></tr>`).join('')}</table>`;
+  }
+
+  // ---------- печатная машинка ----------
+  let TW = null;
+  function typewrite(root, speed) {
+    clearInterval(TW);
+    const items = [...root.children].filter(e => !e.classList.contains('head'));
+    const texts = new Map(); items.forEach(e => { if (e.classList.contains('qtext')) texts.set(e, e.textContent); });
+    if (!texts.size) return;
+    items.forEach(e => e.classList.add('tw-hide'));
+    const per = Math.max(1, Math.round(speed / 20)); let i = 0, pos = 0;
+    const step = () => {
+      while (i < items.length) {
+        const e = items[i];
+        if (e.classList.contains('tw-hide')) { e.classList.remove('tw-hide'); if (texts.has(e)) e.textContent = ''; else e.querySelectorAll('audio[data-auto],video[data-auto]').forEach(m => m.dataset.ok && playEl(m)); }
+        if (texts.has(e)) { const full = texts.get(e); pos += per; e.textContent = full.slice(0, pos); if (pos < full.length) return; pos = 0; }
+        i++;
+      }
+      clearInterval(TW); TW = null;
+    };
+    step(); TW = setInterval(step, 50);
+  }
+  function stopTypewriter() { clearInterval(TW); TW = null; }
+
+  // ---------- таймер ----------
+  let TIM = null;
+  function setTimer(T) { TIM = T ? { label: T.label, dur: T.dur, end: Date.now() + T.rem, rem: T.rem, frozen: !!T.frozen, kind: T.kind } : null; drawTimer(); }
+  function drawTimer() {
+    const el = G.$('#timer'); if (!el) return;
+    if (!TIM || ['splash'].includes(TIM.kind)) { el.classList.add('off'); return; }
+    el.classList.remove('off');
+    const rem = TIM.frozen ? TIM.rem : Math.max(0, TIM.end - Date.now());
+    el.firstElementChild.style.width = (TIM.dur ? rem / TIM.dur * 100 : 0) + '%';
+    el.classList.toggle('low', rem <= 5000);
+    el.lastElementChild.textContent = (TIM.label ? TIM.label + ': ' : '') + (rem > 0 ? Math.ceil(rem / 1000) + ' с' : 'время вышло') + (TIM.frozen && rem > 0 ? ' ⏸' : '');
+  }
+  setInterval(drawTimer, 200);
+
+  function flyEmoji(e, name) {
+    const d = document.createElement('div'); d.className = 'fly'; d.style.left = (10 + Math.random() * 80) + '%';
+    d.innerHTML = `<span>${esc(e)}</span><small>${esc(name)}</small>`; document.body.appendChild(d); setTimeout(() => d.remove(), 3000);
+  }
+  function qrSVG(text) { try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (e) { return ''; } }
+
+  Object.assign(G, { setMedia, fillMedia, replayMedia, itemHTML, stageHTML, typewrite, stopTypewriter, setTimer, flyEmoji, qrSVG, playEl, avHTML: av, nameOf: nm });
+})();
