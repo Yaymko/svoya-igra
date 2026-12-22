@@ -129,3 +129,8 @@ details{border-top:1px solid var(--line)}
 /* длинные слова в вариантах и тексте не вылезают за рамку */
 .opt{overflow-wrap:anywhere;word-break:break-word;hyphens:auto;align-items:baseline}.opt:not(:has(.mw)){flex-wrap:nowrap}.opt>span,.opt>div{min-width:0}
 .qtext,.answer,.th,.tlist span,.fth{overflow-wrap:anywhere;hyphens:auto}
+
+/* вариант, который уже назвали неверно */
+.opt.bad{background:linear-gradient(135deg,rgba(255,107,107,.38),rgba(226,67,78,.25));border-color:rgba(255,107,107,.7);cursor:not-allowed;opacity:.85}.opt.bad b,.opt.bad span{text-decoration:line-through;text-decoration-color:#ff8a8a}
+.obtn.bad{background:linear-gradient(135deg,#ff6b6b,#e2434e);opacity:.55;text-decoration:line-through}
+.pausebar{top:auto;bottom:14px;font-size:18px;padding:6px 18px}

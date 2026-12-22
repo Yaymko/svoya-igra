@@ -120,6 +120,7 @@
         G.fillMedia();
       }
       if (P.v === 'question' && (P.seqSkip || 0) > (this.seqSkipSeen || 0)) { for (let k = this.seqSkipSeen || 0; k < P.seqSkip; k++) G.twSkip(); this.seqSkipSeen = P.seqSkip; }
+      $$('#stage .opt[data-opt]').forEach(x => x.classList.toggle('bad', P.v === 'question' && !P.textMode && (P.buzz.badOpts || []).includes(x.dataset.opt)));
       G.pauseTypewriter(P.v === 'question' && (!!P.paused || (P.mode === 'simple' && !!P.answerer)));
       this.drawSline(); this.drawPlayers(); this.drawActions(); this.drawTop(); this.drawHostPoints(); this.drawJudge();
       $('#stage').classList.toggle('hideimg', !!(P.rules.hideImg && P.v === 'question' && P.answerer && P.mode === 'simple'));
@@ -206,7 +207,7 @@
       const reacts = `<div class="reacts">${G.REACTIONS.map(e => `<button class="re" data-react="${e}">${e}</button>`).join('')}</div>`;
       let main = '';
       const ansInput = (ph) => {
-        if (P.atype === 'select' && P.opts) return `<div class="optbtns">${P.opts.map(o => `<button class="obtn" data-optsend="${esc(o.l)}">${esc(o.l)}</button>`).join('')}</div>`;
+        if (P.atype === 'select' && P.opts) return `<div class="optbtns">${P.opts.map(o => `<button class="obtn ${(P.buzz.badOpts || []).includes(o.l) ? 'bad' : ''}" ${(P.buzz.badOpts || []).includes(o.l) ? 'disabled' : ''} data-optsend="${esc(o.l)}">${esc(o.l)}</button>`).join('')}</div>`;
         if (P.atype === 'point') return `<span class="st">👆 Кликните по картинке, чтобы указать место</span>`;
         return `<input id="ain" class="ain" placeholder="${esc(ph || 'Ваш ответ…')}" maxlength="300" data-enter="asend" autocomplete="off"><button class="ok" id="asend">Ответить</button>`;
       };
@@ -285,6 +286,7 @@
       const f = e.target.closest('[data-ft]'); if (f && P.v === 'finalRemove' && !f.classList.contains('x')) { if (P.removeTurn === this.cid) this.send({ k: 'remove', t: +f.dataset.ft }); else if (this.isHost) this.send({ k: 'host', a: 'remove', t: +f.dataset.ft }); return; }
       const g = e.target.closest('[data-give]'); if (g && P.v === 'cat') { if (P.cat.from === this.cid) this.send({ k: 'give', to: g.dataset.give }); else if (this.isHost) this.send({ k: 'host', a: 'give_cat', to: g.dataset.give }); return; }
       const o = e.target.closest('.opt[data-opt]');
+      if (o && o.classList.contains('bad')) return;
       if (o && P.v === 'question' && (P.answerer === this.cid || (P.textMode && P.eligible.includes(this.cid)))) { this.send({ k: 'answer', opt: o.dataset.opt }); $$('.opt').forEach(x => x.classList.toggle('picked', x === o)); SND.pop(); return; }
       const im = e.target.closest('.pt img');
       if (im && P.v === 'question' && P.point && (P.answerer === this.cid || (P.textMode && P.eligible.includes(this.cid)))) {

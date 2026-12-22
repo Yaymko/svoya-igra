@@ -320,6 +320,11 @@ details{border-top:1px solid var(--line)}
 /* длинные слова в вариантах и тексте не вылезают за рамку */
 .opt{overflow-wrap:anywhere;word-break:break-word;hyphens:auto;align-items:baseline}.opt:not(:has(.mw)){flex-wrap:nowrap}.opt>span,.opt>div{min-width:0}
 .qtext,.answer,.th,.tlist span,.fth{overflow-wrap:anywhere;hyphens:auto}
+
+/* вариант, который уже назвали неверно */
+.opt.bad{background:linear-gradient(135deg,rgba(255,107,107,.38),rgba(226,67,78,.25));border-color:rgba(255,107,107,.7);cursor:not-allowed;opacity:.85}.opt.bad b,.opt.bad span{text-decoration:line-through;text-decoration-color:#ff8a8a}
+.obtn.bad{background:linear-gradient(135deg,#ff6b6b,#e2434e);opacity:.55;text-decoration:line-through}
+.pausebar{top:auto;bottom:14px;font-size:18px;padding:6px 18px}
 </style>
 </head>
 <body>
@@ -3868,6 +3873,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
         if (this.eligible().every(e => { const a = S.answers[e]; return a && (a.text || a.opt || a.pt); })) { if (S.rules.auto || Q.atype === 'select') this.autoJudgeAll(); else { this.sys('✍ Все ответили'); this.reveal(true); } }
         this.commit(); return;
       }
+      if (val.opt && !this.textMode() && (S.buzz.badOpts || []).includes(val.opt)) return; // этот вариант уже назвали неверно
       if (id !== S.answerer) {
         if (Q.atype === 'point' && S.mode === 'simple') { S.answers[id] = Object.assign(S.answers[id] || {}, val); this.commit(); }
         return;
@@ -3904,7 +3910,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       if (!this.textMode() && S.v === 'question') {
         if (ok) { S.chooser = id; this.reveal(true); return; }
         if (S.mode === 'simple') {
-          S.buzz.wrong.push(id); S.buzz.order = []; S.answerer = null; if (S.readHold) { S.readUntil = Date.now() + S.readHold; S.readHold = 0; }
+          S.buzz.wrong.push(id); { const to = S.typed[id]; if (to && to.opt) (S.buzz.badOpts = S.buzz.badOpts || []).push(to.opt); } S.buzz.order = []; S.answerer = null; if (S.readHold) { S.readUntil = Date.now() + S.readHold; S.readHold = 0; }
           const rest = this.players().filter(p => this.online(p) && !S.buzz.wrong.includes(p.id) && !(S.buzz.pass || []).includes(p.id));
           if (!rest.length) { this.reveal(true); return; }
           S.buzz.open = true; S.buzz.t0 = Date.now(); if (S.buzz.left != null) { const sec = Math.max(3, S.buzz.left / 1000); this.startTimer('think', 'На раздумье', sec); } else if (!S.readUntil) this.startTimer('think', 'На раздумье', S.rules.think); else S.timer = null;
@@ -4048,7 +4054,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
         rounds: this.pkg.rounds.map(r => r.name),
         members: S.members.map(m => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, role: m.role, online: this.online(m), score: m.score })),
         picking: S.v === 'board' ? S.picking || null : null, chooser: S.chooser, rules: Object.assign({}, S.rules, { pwd: S.rules.pwd ? 1 : '' }), paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
-        buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [] },
+        buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [], badOpts: S.buzz.badOpts || [] },
         timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused || S.timer.hold ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused || !!S.timer.hold, kind: S.timer.kind } : null,
         said: S.v === 'question' && S.answerer && S.typed[S.answerer] ? (() => { const a = S.typed[S.answerer]; return a.text || (a.opt ? 'вариант ' + a.opt : a.pt ? '📍 точка на картинке' : ''); })() : null, seqSkip: S.v === 'question' ? (S.seqSkip || 0) : 0, readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now(), tot: S.readTot || 0 } : null, readLeft: S.v === 'question' && S.readHold ? S.readHold : null,
         roundKeys: this.roundKeys().length, histN: S.hist.length, delN: (S.deleted || []).filter(x => +(x.q || x.t).split('.')[0] === S.round).length,
@@ -4209,6 +4215,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
         G.fillMedia();
       }
       if (P.v === 'question' && (P.seqSkip || 0) > (this.seqSkipSeen || 0)) { for (let k = this.seqSkipSeen || 0; k < P.seqSkip; k++) G.twSkip(); this.seqSkipSeen = P.seqSkip; }
+      $$('#stage .opt[data-opt]').forEach(x => x.classList.toggle('bad', P.v === 'question' && !P.textMode && (P.buzz.badOpts || []).includes(x.dataset.opt)));
       G.pauseTypewriter(P.v === 'question' && (!!P.paused || (P.mode === 'simple' && !!P.answerer)));
       this.drawSline(); this.drawPlayers(); this.drawActions(); this.drawTop(); this.drawHostPoints(); this.drawJudge();
       $('#stage').classList.toggle('hideimg', !!(P.rules.hideImg && P.v === 'question' && P.answerer && P.mode === 'simple'));
@@ -4295,7 +4302,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       const reacts = `<div class="reacts">${G.REACTIONS.map(e => `<button class="re" data-react="${e}">${e}</button>`).join('')}</div>`;
       let main = '';
       const ansInput = (ph) => {
-        if (P.atype === 'select' && P.opts) return `<div class="optbtns">${P.opts.map(o => `<button class="obtn" data-optsend="${esc(o.l)}">${esc(o.l)}</button>`).join('')}</div>`;
+        if (P.atype === 'select' && P.opts) return `<div class="optbtns">${P.opts.map(o => `<button class="obtn ${(P.buzz.badOpts || []).includes(o.l) ? 'bad' : ''}" ${(P.buzz.badOpts || []).includes(o.l) ? 'disabled' : ''} data-optsend="${esc(o.l)}">${esc(o.l)}</button>`).join('')}</div>`;
         if (P.atype === 'point') return `<span class="st">👆 Кликните по картинке, чтобы указать место</span>`;
         return `<input id="ain" class="ain" placeholder="${esc(ph || 'Ваш ответ…')}" maxlength="300" data-enter="asend" autocomplete="off"><button class="ok" id="asend">Ответить</button>`;
       };
@@ -4374,6 +4381,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       const f = e.target.closest('[data-ft]'); if (f && P.v === 'finalRemove' && !f.classList.contains('x')) { if (P.removeTurn === this.cid) this.send({ k: 'remove', t: +f.dataset.ft }); else if (this.isHost) this.send({ k: 'host', a: 'remove', t: +f.dataset.ft }); return; }
       const g = e.target.closest('[data-give]'); if (g && P.v === 'cat') { if (P.cat.from === this.cid) this.send({ k: 'give', to: g.dataset.give }); else if (this.isHost) this.send({ k: 'host', a: 'give_cat', to: g.dataset.give }); return; }
       const o = e.target.closest('.opt[data-opt]');
+      if (o && o.classList.contains('bad')) return;
       if (o && P.v === 'question' && (P.answerer === this.cid || (P.textMode && P.eligible.includes(this.cid)))) { this.send({ k: 'answer', opt: o.dataset.opt }); $$('.opt').forEach(x => x.classList.toggle('picked', x === o)); SND.pop(); return; }
       const im = e.target.closest('.pt img');
       if (im && P.v === 'question' && P.point && (P.answerer === this.cid || (P.textMode && P.eligible.includes(this.cid)))) {

@@ -428,6 +428,7 @@
         if (this.eligible().every(e => { const a = S.answers[e]; return a && (a.text || a.opt || a.pt); })) { if (S.rules.auto || Q.atype === 'select') this.autoJudgeAll(); else { this.sys('✍ Все ответили'); this.reveal(true); } }
         this.commit(); return;
       }
+      if (val.opt && !this.textMode() && (S.buzz.badOpts || []).includes(val.opt)) return; // этот вариант уже назвали неверно
       if (id !== S.answerer) {
         if (Q.atype === 'point' && S.mode === 'simple') { S.answers[id] = Object.assign(S.answers[id] || {}, val); this.commit(); }
         return;
@@ -464,7 +465,7 @@
       if (!this.textMode() && S.v === 'question') {
         if (ok) { S.chooser = id; this.reveal(true); return; }
         if (S.mode === 'simple') {
-          S.buzz.wrong.push(id); S.buzz.order = []; S.answerer = null; if (S.readHold) { S.readUntil = Date.now() + S.readHold; S.readHold = 0; }
+          S.buzz.wrong.push(id); { const to = S.typed[id]; if (to && to.opt) (S.buzz.badOpts = S.buzz.badOpts || []).push(to.opt); } S.buzz.order = []; S.answerer = null; if (S.readHold) { S.readUntil = Date.now() + S.readHold; S.readHold = 0; }
           const rest = this.players().filter(p => this.online(p) && !S.buzz.wrong.includes(p.id) && !(S.buzz.pass || []).includes(p.id));
           if (!rest.length) { this.reveal(true); return; }
           S.buzz.open = true; S.buzz.t0 = Date.now(); if (S.buzz.left != null) { const sec = Math.max(3, S.buzz.left / 1000); this.startTimer('think', 'На раздумье', sec); } else if (!S.readUntil) this.startTimer('think', 'На раздумье', S.rules.think); else S.timer = null;
@@ -608,7 +609,7 @@
         rounds: this.pkg.rounds.map(r => r.name),
         members: S.members.map(m => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, role: m.role, online: this.online(m), score: m.score })),
         picking: S.v === 'board' ? S.picking || null : null, chooser: S.chooser, rules: Object.assign({}, S.rules, { pwd: S.rules.pwd ? 1 : '' }), paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
-        buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [] },
+        buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [], badOpts: S.buzz.badOpts || [] },
         timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused || S.timer.hold ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused || !!S.timer.hold, kind: S.timer.kind } : null,
         said: S.v === 'question' && S.answerer && S.typed[S.answerer] ? (() => { const a = S.typed[S.answerer]; return a.text || (a.opt ? 'вариант ' + a.opt : a.pt ? '📍 точка на картинке' : ''); })() : null, seqSkip: S.v === 'question' ? (S.seqSkip || 0) : 0, readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now(), tot: S.readTot || 0 } : null, readLeft: S.v === 'question' && S.readHold ? S.readHold : null,
         roundKeys: this.roundKeys().length, histN: S.hist.length, delN: (S.deleted || []).filter(x => +(x.q || x.t).split('.')[0] === S.round).length,
