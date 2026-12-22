@@ -28,7 +28,21 @@
     }
     bind() {
       $('#b-invite').onclick = () => this.invite();
-      $('#b-mute').onclick = () => { SND.muted = !SND.muted; LS.set('si-muted', SND.muted); $('#b-mute').textContent = SND.muted ? '🔇' : '🔊'; $$('#stage audio,#stage video').forEach(m => m.muted = SND.muted); };
+      const applyVol = () => { $('#b-mute').textContent = SND.muted || !SND.vol ? '🔇' : '🔊'; $$('audio,video').forEach(m => { m.muted = !!SND.muted; m.volume = SND.vol; }); };
+      $('#b-mute').onclick = e => {
+        e.stopPropagation(); let pop = $('#volpop'); if (pop) { pop.hidden = !pop.hidden; return; }
+        pop = document.createElement('div'); pop.id = 'volpop'; pop.className = 'volpop';
+        pop.innerHTML = `<label>🎵 Музыка и видео <b id="vv">${Math.round(SND.vol * 100)}%</b><input type="range" min="0" max="100" value="${Math.round(SND.vol * 100)}" id="vvol"></label>
+          <label>🔔 Звуки игры <b id="vf">${Math.round(SND.fx * 100)}%</b><input type="range" min="0" max="100" value="${Math.round(SND.fx * 100)}" id="vfx"></label>
+          <label class="chk"><input type="checkbox" id="vmute" ${SND.muted ? 'checked' : ''}> Выключить весь звук</label>`;
+        document.body.appendChild(pop);
+        const r = $('#b-mute').getBoundingClientRect(); pop.style.top = (r.bottom + 6) + 'px'; pop.style.right = Math.max(6, innerWidth - r.right) + 'px';
+        pop.querySelector('#vvol').oninput = ev => { SND.vol = ev.target.value / 100; LS.set('si-vol', SND.vol); pop.querySelector('#vv').textContent = ev.target.value + '%'; applyVol(); };
+        pop.querySelector('#vfx').oninput = ev => { SND.fx = ev.target.value / 100; LS.set('si-fx', SND.fx); pop.querySelector('#vf').textContent = ev.target.value + '%'; };
+        pop.querySelector('#vmute').onchange = ev => { SND.muted = ev.target.checked; LS.set('si-muted', SND.muted); applyVol(); };
+        document.addEventListener('pointerdown', ev => { if (!pop.contains(ev.target) && ev.target.id !== 'b-mute') pop.hidden = true; }, true);
+      };
+      applyVol();
       $('#b-side').onclick = () => { document.body.classList.toggle('side-open'); this.setTab(this.isHost || this.isAdmin ? this.sideTab : 'chat'); };
       $('#b-menu').onclick = () => this.menu();
       $$('.stabs button').forEach(b => b.onclick = () => this.setTab(b.dataset.tab));

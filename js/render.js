@@ -9,11 +9,11 @@
   function fillMedia() {
     G.$$('[data-key]').forEach(el => {
       const u = MEDIA[el.dataset.key]; if (!u || el.dataset.ok) return;
-      el.dataset.ok = 1; el.src = u; el.closest('.ld') && el.closest('.ld').classList.remove('ld');
+      el.dataset.ok = 1; el.src = u; if (el.tagName === 'AUDIO' || el.tagName === 'VIDEO') { el.volume = G.SND.vol; el.muted = !!G.SND.muted; } el.closest('.ld') && el.closest('.ld').classList.remove('ld');
       if ((el.tagName === 'AUDIO' || el.tagName === 'VIDEO') && el.dataset.auto && !el.closest('.tw-hide')) playEl(el);
     });
   }
-  function playEl(m) { if (G.SND.muted) m.muted = true; m.play().catch(() => soundTip()); }
+  function playEl(m) { m.muted = !!G.SND.muted; m.volume = G.SND.vol; m.play().catch(() => soundTip()); }
   function soundTip() {
     if (soundTipShown || G.$('#soundtip')) return; soundTipShown = true;
     const d = document.createElement('div'); d.className = 'overlay'; d.id = 'soundtip'; d.innerHTML = '<div>🔊 Нажмите, чтобы включить звук</div>';

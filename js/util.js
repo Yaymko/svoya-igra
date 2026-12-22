@@ -14,9 +14,9 @@ const URLP = new URLSearchParams(location.search);
 
 // ---------- звуки (синтез, без файлов) ----------
 const SND = {
-  ctx: null, muted: LS.get('si-muted', false),
+  ctx: null, muted: LS.get('si-muted', false), vol: LS.get('si-vol', 1), fx: LS.get('si-fx', 1),
   tone(freqs, dur = .18, type = 'sine', vol = .14) {
-    if (this.muted) return;
+    if (this.muted || !this.fx) return; vol = Math.max(.001, vol * this.fx);
     try {
       this.ctx = this.ctx || new AudioContext();
       const t0 = this.ctx.currentTime;

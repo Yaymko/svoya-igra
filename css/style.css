@@ -173,3 +173,4 @@ details{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}summary
 .mrow.n3 img.m,.mrow.n4 img.m{max-height:min(42vh,max(140px,calc(100vh - 400px)))}@media (max-width:600px){.mrow{gap:6px}.mrow img.m{max-height:34vh}}
 .answers .sj{display:flex;gap:6px}.answers .sj button{min-height:34px;min-width:44px;padding:2px 10px;font-weight:700}
 .jdlg .jrow.jz{grid-template-columns:1fr}.mkb.z:not(.warn){color:#ffd27a}
+.volpop{position:fixed;z-index:60;background:var(--panel,#1d2236);border:1px solid #ffffff22;border-radius:12px;padding:12px 14px;width:260px;box-shadow:0 10px 40px #0009;display:flex;flex-direction:column;gap:10px;font-size:14px}.volpop[hidden]{display:none}.volpop label{display:flex;flex-direction:column;gap:4px}.volpop label b{float:right;font-weight:600;color:var(--dim)}.volpop label.chk{flex-direction:row;align-items:center;gap:8px}.volpop input[type=range]{width:100%}
