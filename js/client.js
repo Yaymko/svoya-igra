@@ -18,7 +18,7 @@
     layout() {
       document.body.innerHTML = `<div id="app">
         <header id="top"><div class="brand">Своя<b>игра</b></div><div id="tinfo" class="grow"></div><span id="net" class="chip">…</span>
-          <button id="b-invite" class="tb">🔗 <span>Пригласить</span></button><button id="b-side" class="tb">💬<i id="unread"></i></button><button id="b-mute" class="tb" title="Звук">${SND.muted ? '🔇' : '🔊'}</button><button id="b-menu" class="tb" title="Профиль и настройки">☰</button></header>
+          <button id="b-invite" class="tb">🔗 <span>Пригласить</span></button><button id="b-side" class="tb">💬<i id="unread"></i></button><button id="b-mute" class="tb" title="Звук">${SND.muted ? '🔇' : '🔊'}</button><button id="b-menu" class="tb" title="Профиль и настройки">☰</button><button id="b-exit" class="tb" title="Выйти в главное меню">🚪</button></header>
         <div id="body"><main id="stagewrap"><div id="stage"><div class="intro"><h1>Подключение…</h1></div></div><div id="sline" class="off"></div></main>
           <aside id="side"><div class="stabs"><button data-tab="host" id="tab-host">🎤 Управление</button><button data-tab="chat" id="tab-chat">💬 Чат</button></div>
             <div id="hostpanel"></div><div id="chatbox"><div id="chatlog"></div><form id="chatf"><input id="chatin" maxlength="300" placeholder="Сообщение…" autocomplete="off"><button>➤</button></form></div></aside></div>
@@ -29,6 +29,7 @@
     bind() {
       $('#b-invite').onclick = () => this.invite();
       const applyVol = () => { $('#b-mute').textContent = SND.muted || !SND.vol ? '🔇' : '🔊'; $$('audio,video').forEach(m => { m.muted = !!SND.muted; m.volume = SND.vol; }); };
+      $('#b-exit').onclick = () => this.leave();
       $('#b-mute').onclick = e => {
         e.stopPropagation(); let pop = $('#volpop'); if (pop) { pop.hidden = !pop.hidden; return; }
         pop = document.createElement('div'); pop.id = 'volpop'; pop.className = 'volpop';
@@ -79,6 +80,7 @@
         case 'react': G.flyEmoji(d.e, d.name); break;
         case 'sfx': if (SND[d.s]) SND[d.s](); break;
         case 'replay': G.replayMedia(); break;
+        case 'denied': { const p = prompt(d.why === 'bad' ? 'Неверный пароль. Пароль комнаты:' : 'Комната с паролем. Введите пароль:', ''); if (p == null) { location.href = './'; return; } LS.set('si-pwd-' + this.code, p.trim()); if (this.resendHello) this.resendHello(); break; }
         case 'kick': this.kicked = true; document.body.innerHTML = '<div class="landing"><div class="card"><h1>Ведущий удалил вас из игры</h1><p><a href="./">На главную</a></p></div></div>'; this.onKick && this.onKick(); break;
       }
     }
@@ -308,7 +310,7 @@
       if (host) h += `<div class="note">⌨ Стрелка → — дальше: вопрос → ответ → табло</div>`;
       h += `<div class="btns">${B('pause', P.paused ? '▶ Продолжить' : '⏸ Пауза', P.paused ? 'warn' : 'sec')}${host ? B('undo', '↩ Отменить начисление', 'sec', P.histN ? '' : 'disabled') : ''}${B('msg', '📢 Всем')}${host ? B('replay', '🔁 Медиа') : ''}</div>`;
       if (host || R.auto) h += `<div class="row">Раунд: <select data-c="round">${P.rounds.map((r, i) => `<option value="${i}" ${P.round && i === P.round.i && v !== 'lobby' ? 'selected' : ''}>${i + 1}. ${esc(r)}</option>`).join('')}</select></div>`;
-      if (v === 'lobby') h += `<div class="btns">${B('start', '▶ Начать игру', 'ok big', players.length ? '' : 'disabled')}</div><div class="note">${players.length ? 'Игроков: ' + players.length : 'Ждём хотя бы одного игрока'}. Режим: ${R.auto ? '🤖 автоведущий (ответы проверяет компьютер)' : '🎤 живой ведущий'}. Поменять — в «Настройках» ниже.</div>`;
+      if (v === 'lobby') h += `<div class="btns">${B('start', '▶ Начать игру', 'ok big', players.length || !R.auto ? '' : 'disabled')}${B('addbot', '🤖 Добавить бота')}</div><div class="note">${players.length ? 'Игроков: ' + players.length : R.auto ? 'Ждём хотя бы одного игрока (или добавьте ботов)' : 'Можно начать и без игроков — прогнать пакет самому, или добавить ботов'}. Режим: ${R.auto ? '🤖 автоведущий (ответы проверяет компьютер)' : '🎤 живой ведущий'}. Поменять — в «Настройках» ниже.</div>`;
       if (v === 'roundIntro') h += `<div class="btns">${B('board', 'К табло ▶', 'ok')}</div>`;
       if (v === 'roundEnd') h += `<div class="btns">${B('next', 'Следующий раунд ▶', 'ok')}</div>`;
       if (v === 'board') h += `<div class="row">Выбирает: <select data-c="chooser">${players.map(m => `<option value="${esc(m.id)}" ${m.id === P.chooser ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div><div class="note">Вопрос выбирает игрок с 👑 у себя, или кликните по табло сами.</div><div class="btns">${B('delmode', this.delMode ? '✂ Готово' : '✂ Удалить темы/вопросы', this.delMode ? 'warn' : 'sec')}${P.delN ? B('undel', '↩ Вернуть удалённое') : ''}${B('playall', '⏭ Закрыть раунд')}${B('results', '🏆 Итоги')}</div>`;
@@ -342,7 +344,7 @@
       const num = (k, l) => `<div class="prow"><span class="n">${l}</span><input type="number" min="0" data-c="rule" data-k="${k}" value="${R[k]}"></div>`;
       const chk = (k, l) => `<label class="prow chk"><input type="checkbox" data-c="rule" data-k="${k}" ${R[k] ? 'checked' : ''}><span class="n">${l}</span></label>`;
       h += `<details data-k="rules"><summary>⚙ Настройки игры</summary>${chk('auto', '🤖 Автоведущий (компьютер проверяет ответы)')}${chk('manualBuzz', 'Кнопку открывает ведущий')}${chk('penalty', 'Штраф за неверный ответ')}${chk('appeal', 'Апелляции (при автоведущем)')}${chk('autoNext', 'После ответа само переходить к табло')}${chk('judgeDlg', 'Окно оценки ответа для ведущего')}${chk('falseStart', 'Фальстарты (кнопка открывается после чтения вопроса)')}${chk('penaltyAll', 'Штраф в вопросе для всех')}${chk('finalAll', 'Финал: играть все темы (без удаления)')}${chk('partialImg', 'Картинки в вопросах проявляются сверху вниз')}${chk('hideImg', 'Прятать картинку, пока игрок отвечает')}
-        ${num('speed', 'Скорость текста, букв/с (0 — сразу)')}${num('think', 'На раздумье, с')}${num('answer', 'На ответ после кнопки, с')}${num('text', 'На письменный ответ, с')}${num('stakeT', 'На ставку, с')}${num('bidT', 'На ход в аукционе, с')}${num('pickT', 'На выбор вопроса (авто), с')}${num('removeT', 'На удаление темы (авто), с')}${num('showT', 'Показ ответа игрокам при автоведущем, с')}${num('nextT', 'Показ ответа игрокам перед табло, с')}${num('partialT', 'Проявление картинки, с')}${num('blockT', 'Блок за фальстарт, с')}${num('buzzWin', 'Окно одновременного нажатия, мс (0 — кто первый)')}${num('roundMin', 'Время раунда, мин (0 — без лимита)')}${num('maxPlayers', 'Максимум игроков')}
+        ${num('speed', 'Скорость текста, букв/с (0 — сразу)')}${num('think', 'На раздумье, с')}${num('answer', 'На ответ после кнопки, с')}${num('text', 'На письменный ответ, с')}${num('stakeT', 'На ставку, с')}${num('bidT', 'На ход в аукционе, с')}${num('pickT', 'На выбор вопроса (авто), с')}${num('removeT', 'На удаление темы (авто), с')}${num('showT', 'Показ ответа игрокам при автоведущем, с')}${num('nextT', 'Показ ответа игрокам перед табло, с')}${num('partialT', 'Проявление картинки, с')}${num('blockT', 'Блок за фальстарт, с')}${num('buzzWin', 'Окно одновременного нажатия, мс (0 — кто первый)')}${num('roundMin', 'Время раунда, мин (0 — без лимита)')}<div class="prow"><span class="n">🔒 Пароль комнаты (пусто — без пароля)</span><input type="text" data-c="rule" data-k="pwd" value="${esc((this.X || {}).pwd || '')}" maxlength="40" autocomplete="off"></div>${num('botSkill', 'Боты отвечают верно, %')}${num('maxPlayers', 'Максимум игроков')}
         <div class="note">0 секунд — без таймера.</div></details>`;
       if (host && X.hist && X.hist.length) h += `<details data-k="hist"><summary>История начислений</summary>${X.hist.slice().reverse().map(x => `<div class="note">${esc(G.nameOf(P, x.id))}: ${x.d > 0 ? '+' : ''}${x.d} (${esc(x.why)})</div>`).join('')}</details>`;
       return h;
@@ -373,7 +375,7 @@
       else if (c === 'stakeset') H({ a: 'stakeset', id, v: el.value });
       else if (c === 'score') H({ a: 'score', id, v: el.value });
       else if (c === 'role') H({ a: 'role', id, role: el.value });
-      else if (c === 'rule') H({ a: 'rules', rules: { [el.dataset.k]: el.type === 'checkbox' ? el.checked : +el.value } });
+      else if (c === 'rule') H({ a: 'rules', rules: { [el.dataset.k]: el.type === 'checkbox' ? el.checked : el.type === 'text' ? el.value : +el.value } });
       el.blur();
     }
     playerMenu(pid) {
@@ -395,6 +397,12 @@
     }
 
     // ---------- приглашение и меню ----------
+    leave() {
+      const host = this.netMode === 'host';
+      if (!confirm(host ? 'Выйти в главное меню?\nВы сервер комнаты: у игроков игра остановится. Игра сохранится — продолжить можно из «Мои игры».' : 'Выйти из игры в главное меню?')) return;
+      window.__leaving = true; if (host && window.ENG) window.ENG.saveGame(true);
+      location.href = location.pathname + location.search;
+    }
     inviteUrl() { return location.href.split('#')[0].split('?')[0] + (location.search.includes('peerhost') || location.search.includes('relay') ? location.search : '') + '#' + this.code; }
     invite() {
       const url = this.inviteUrl();
@@ -425,7 +433,7 @@
       };
       const sp = m.querySelector('#pspec'); if (sp) sp.onclick = () => { this.send({ k: 'role', role: 'spectator' }); m.remove(); };
       const pp = m.querySelector('#pplay'); if (pp) pp.onclick = () => { this.send({ k: 'role', role: 'player' }); m.remove(); };
-      m.querySelector('#pleave').onclick = () => { if (confirm(this.netMode === 'host' ? 'Вы сервер комнаты: если уйти, игра остановится у всех. Выйти?' : 'Выйти из игры?')) { location.hash = ''; location.reload(); } };
+      m.querySelector('#pleave').onclick = () => this.leave();
     }
   }
   Object.defineProperty(Client.prototype, 'isHost', { get() { return !!this.X; } });

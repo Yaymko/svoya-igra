@@ -2,7 +2,7 @@
 // Движок игры. Живёт в браузере того, кто открыл пакет («сервер» комнаты).
 // Все участники (и сам создатель) общаются с ним сообщениями; движок рассылает каждому состояние.
 (function () {
-  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, finalAll: false, partialImg: false, partialT: 3, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
+  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, finalAll: false, botSkill: 50, pwd: '', partialImg: false, partialT: 3, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
   const LABELS = { secret: '🐱 Кот в мешке', stake: '💰 Аукцион', noRisk: '🎁 Вопрос без риска', forAll: '👥 Вопрос для всех', stakeAll: '🎲 Ставки для всех', final: '🏁 Финал' };
   const SPECIAL = ['secret', 'stake', 'noRisk', 'forAll', 'stakeAll'];
 
@@ -42,6 +42,7 @@
         const id = link.cid; let m = this.mem(id);
         const name = String(d.name || 'Игрок').trim().slice(0, 24) || 'Игрок';
         const prof = { name, avatar: G.AVATARS.includes(d.avatar) ? d.avatar : '🦊', color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#3498db' };
+        if (!m && S.rules.pwd && id !== this.owner && !link.bot && String(d.pwd || '') !== S.rules.pwd) { link.send({ k: 'denied', why: d.pwd ? 'bad' : 'need' }); return; }
         if (!m) {
           let role = d.role === 'spectator' ? 'spectator' : 'player';
           if (id === this.owner && !S.rules.auto && !S.members.some(x => x.role === 'showman')) role = 'showman';
@@ -53,7 +54,7 @@
         this.links.set(id, link);
         link.send({ k: 'welcome', id, code: this.code, owner: this.owner, chat: S.chat.slice(-60) });
         this.mq.delete(id);
-        this.queueMedia(id, this.priorityKeys(), true); this.queueMedia(id, this.roundKeys());
+        if (!link.bot) { this.queueMedia(id, this.priorityKeys(), true); this.queueMedia(id, this.roundKeys()); }
         this.commit(); return;
       }
       const id = link.cid, m = this.mem(id); if (!m) return;
@@ -138,6 +139,7 @@
     tick() {
       const S = this.S; if (S.paused) return;
       const now = Date.now();
+      if (this.bots && this.bots.size) this.botTick(now);
       if (S.readUntil && now >= S.readUntil) { S.readUntil = null; const pa = S.afterRead; S.afterRead = null; if (pa && S.v === 'question') { if (pa.buzz) { S.buzz.open = true; S.buzz.t0 = Date.now(); } this.startTimer(pa.kind, pa.label, pa.sec); this.commit(); } }
       if (S.timer && !S.timer.done && now >= S.timer.end) { S.timer.done = true; this.onTimerEnd(S.timer.kind); this.commit(); }
     }
@@ -316,6 +318,51 @@
       else if (ms > 400 || waitMedia.length) { S.readUntil = Date.now() + Math.max(ms, waitMedia.length ? 1500 : 0); S.afterRead = pa; }
       else if (pa) { if (pa.buzz) { S.buzz.open = true; S.buzz.t0 = Date.now(); } this.startTimer(pa.kind, pa.label, pa.sec); }
     }
+    // ---------- боты: для прогона пакета без живых игроков ----------
+    addBot() {
+      const S = this.S; this.bots = this.bots || new Map();
+      const names = ['Вася', 'Маша', 'Петя', 'Оля', 'Гоша', 'Нина', 'Федя', 'Зоя', 'Лёва', 'Тома'];
+      const used = new Set(S.members.map(m => m.name));
+      const name = '🤖 ' + (names.find(n => !used.has('🤖 ' + n)) || 'Бот ' + (this.bots.size + 1));
+      const id = 'bot-' + G.uid(6);
+      const link = { cid: id, bot: true, send() {}, async sendMedia() { return true; }, close() {} };
+      this.bots.set(id, link);
+      this.onMsg(link, { k: 'hello', role: 'player', name, avatar: G.AVATARS[Math.floor(Math.random() * G.AVATARS.length)], color: G.COLORS[Math.floor(Math.random() * G.COLORS.length)] });
+    }
+    botSay(id, d) { const l = this.bots && this.bots.get(id); if (l) this.onMsg(l, d); }
+    botAnswer(id) {
+      const Q = this.curQ(); if (!Q) return {};
+      const good = Math.random() * 100 < (+this.S.rules.botSkill || 0);
+      if (Q.atype === 'select' && Q.opts) { const r = (Q.right[0] || '').trim(); const ls = Q.opts.map(o => o.l); return { opt: good ? r : (ls.filter(l => l !== r)[Math.floor(Math.random() * Math.max(1, ls.length - 1))] || r) }; }
+      if (Q.atype === 'point') { const r = (Q.right[0] || '').split(',').map(Number); return { pt: good && r.length >= 2 && !isNaN(r[0]) ? [r[0] + (Math.random() - .5) * .02, r[1] + (Math.random() - .5) * .02] : [Math.random(), Math.random()] }; }
+      return { text: good ? (Q.right[0] || '?') : ['не знаю', 'пас', 'что-то другое', '???'][Math.floor(Math.random() * 4)] };
+    }
+    botTick(now) {
+      const S = this.S; if (S.paused || S.appeal) return;
+      const bots = [...this.bots.keys()].filter(id => { const m = this.mem(id); return m && m.role === 'player'; }); if (!bots.length) return;
+      const A = S.auction;
+      const key = [S.v, S.cur && S.cur.t, S.cur && S.cur.q, S.round, S.chooser, S.buzz.open, S.answerer, S.buzz.wrong.length, A && A.turn, S.removeTurn, Object.keys(S.answers).length, S.readUntil ? 1 : 0].join('|');
+      if (key !== this.botKey) { this.botKey = key; this.botAt = now + 1200 + Math.random() * 2300; return; }
+      if (now < this.botAt) return;
+      this.botAt = now + 1500 + Math.random() * 1500;
+      const mine = id => bots.includes(id), rnd = a => a[Math.floor(Math.random() * a.length)];
+      if (S.v === 'board' && mine(S.chooser)) {
+        const free = []; this.R().themes.forEach((T, ti) => T.qs.forEach((_, qi) => { if (!S.played[`${S.round}.${ti}.${qi}`]) free.push([ti, qi]); }));
+        if (free.length) { const [t, q] = rnd(free); this.botSay(S.chooser, { k: 'pick', t, q }); }
+      } else if (S.v === 'cat' && mine(S.chooser)) { const c = this.catCandidates(); if (c.length) this.botSay(S.chooser, { k: 'give', to: rnd(c) }); }
+      else if (S.v === 'catPrice' && mine(S.answerer)) this.botSay(S.answerer, { k: 'catprice', v: S.special.range.min });
+      else if (S.v === 'auction' && A && mine(A.turn)) this.botSay(A.turn, { k: 'bid', v: Math.random() < .3 ? 'min' : 'pass' });
+      else if (S.v === 'stakes') { for (const id of this.eligible().filter(mine)) if (!S.answers[id] || S.answers[id].stake == null) { const sc = Math.max(1, this.mem(id).score); this.botSay(id, { k: 'stake', v: Math.max(1, Math.round(sc * (0.2 + Math.random() * 0.6))) }); } }
+      else if (S.v === 'finalRemove' && mine(S.removeTurn)) { const left = this.R().themes.map((_, i) => i).filter(i => !S.removed.includes(i)); this.botSay(S.removeTurn, { k: 'remove', t: rnd(left) }); }
+      else if (S.v === 'question') {
+        if (this.textMode()) { for (const id of this.eligible().filter(mine)) { const a = S.answers[id]; if (!a || !(a.text || a.opt || a.pt)) this.botSay(id, Object.assign({ k: 'answer' }, this.botAnswer(id))); } }
+        else if (S.answerer && mine(S.answerer) && !S.marks[S.answerer]) { if (!S.typed[S.answerer]) this.botSay(S.answerer, Object.assign({ k: 'answer' }, this.botAnswer(S.answerer))); }
+        else if (S.mode === 'simple' && S.buzz.open && !S.answerer) {
+          const can = bots.filter(id => !S.buzz.wrong.includes(id) && !(S.buzz.pass || []).includes(id));
+          if (can.length && Math.random() < .55) this.botSay(rnd(can), { k: 'buzz' });
+        }
+      }
+    }
     mediaMs(key) {
       this.durs = this.durs || {};
       if (!this.durs[key]) this.durs[key] = (async () => {
@@ -490,12 +537,13 @@
           case 'role': need(host || owner); { const m = this.mem(d.id); if (!m) break;
             if (d.role === 'showman') { S.members.forEach(x => { if (x.role === 'showman') x.role = 'player'; }); m.role = 'showman'; S.rules.auto = false; this.sys(`🎤 Ведущий теперь — ${m.name}`); }
             else if (['player', 'spectator'].includes(d.role)) m.role = d.role; } break;
-          case 'kick': need(host || owner); { const m = this.mem(d.id); if (m && d.id !== this.owner) { S.members = S.members.filter(x => x.id !== d.id); const l = this.links.get(d.id); if (l) { l.send({ k: 'kick' }); setTimeout(() => l.close(true), 300); this.links.delete(d.id); } this.sys(`${m.name} удалён из игры`); } } break;
+          case 'addbot': need(host || owner); this.addBot(); return;
+          case 'kick': need(host || owner); if (this.bots) this.bots.delete(d.id); { const m = this.mem(d.id); if (m && d.id !== this.owner) { S.members = S.members.filter(x => x.id !== d.id); const l = this.links.get(d.id); if (l) { l.send({ k: 'kick' }); setTimeout(() => l.close(true), 300); this.links.delete(d.id); } this.sys(`${m.name} удалён из игры`); } } break;
           case 'msg': need(host || owner); if (d.text) this.say('📢 ' + String(d.text).slice(0, 200)); break;
-          case 'rules': need(host || owner); for (const k of Object.keys(DEF_RULES)) if (k in d.rules) { const v = d.rules[k]; S.rules[k] = typeof DEF_RULES[k] === 'boolean' ? !!v : Math.max(0, +v || 0); }
+          case 'rules': need(host || owner); for (const k of Object.keys(DEF_RULES)) if (k in d.rules) { const v = d.rules[k]; S.rules[k] = typeof DEF_RULES[k] === 'boolean' ? !!v : typeof DEF_RULES[k] === 'string' ? String(v || '').trim().slice(0, 40) : Math.max(0, +v || 0); }
             if (S.rules.auto) S.members.forEach(x => { if (x.role === 'showman') x.role = 'player'; });
             else if (!S.members.some(x => x.role === 'showman')) { const o = this.mem(this.owner); if (o) o.role = 'showman'; }
-            G.LS.set('si-rules', S.rules); break;
+            G.LS.set('si-rules', Object.assign({}, S.rules, { pwd: '' })); break;
           case 'remove': need(host); this.removeTheme(+d.t); return;
           case 'delq': need(host); if (S.v === 'board') { const key = `${S.round}.${+d.t}.${+d.q}`; if (!S.played[key]) { S.played[key] = 1; (S.deleted = S.deleted || []).push({ q: key }); } this.toBoard(); } return;
           case 'delt': need(host); if (S.v === 'board') { S.delThemes = S.delThemes || {}; const tk = `${S.round}.${+d.t}`; S.delThemes[tk] = 1; (S.deleted = S.deleted || []).push({ t: tk });
@@ -546,7 +594,7 @@
         round: R ? { i: S.round, n: this.pkg.rounds.length, name: R.name, final: R.final, themes: R.themes.map(t => t.name) } : null,
         rounds: this.pkg.rounds.map(r => r.name),
         members: S.members.map(m => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, role: m.role, online: this.online(m), score: m.score })),
-        chooser: S.chooser, rules: S.rules, paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
+        chooser: S.chooser, rules: Object.assign({}, S.rules, { pwd: S.rules.pwd ? 1 : '' }), paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
         buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [] },
         timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused, kind: S.timer.kind } : null,
         seqSkip: S.v === 'question' ? (S.seqSkip || 0) : 0, readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now(), tot: S.readTot || 0 } : null, readLeft: S.v === 'question' && S.readHold ? S.readHold : null,
@@ -578,9 +626,9 @@
       return P;
     }
     secret() {
-      const S = this.S, Q = this.curQ(); if (!Q) return { hist: S.hist.slice(-12) };
+      const S = this.S, Q = this.curQ(); if (!Q) return { hist: S.hist.slice(-12), pwd: S.rules.pwd };
       const hints = {}; for (const [id, a] of Object.entries(S.answers)) if (a.text || a.opt || a.pt) hints[id] = this.check(a);
-      return { right: Q.right, wrong: Q.wrong, comment: Q.comment, say: Q.items.filter(i => i.type === 'say').map(i => i.v).join(' '), answers: S.answers, hints, typed: S.typed, hist: S.hist.slice(-12), atype: Q.atype };
+      return { pwd: S.rules.pwd, right: Q.right, wrong: Q.wrong, comment: Q.comment, say: Q.items.filter(i => i.type === 'say').map(i => i.v).join(' '), answers: S.answers, hints, typed: S.typed, hist: S.hist.slice(-12), atype: Q.atype };
     }
   }
   Object.assign(G, { Engine, LABELS, DEF_RULES });

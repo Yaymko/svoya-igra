@@ -97,7 +97,7 @@
     const net = new G.HostNet(eng.code, link => eng.attach(link), s => { client.setNet('host', (s.p2p ? '🟢' : '🔴') + ' прямая · ' + (s.relay ? '🟢' : '🔴') + ' ретранслятор'); });
     net.start(); window.NET = net;
     window.addEventListener('pagehide', () => eng.saveGame(true));
-    window.addEventListener('beforeunload', e => { if (eng.S.v !== 'lobby' && eng.S.v !== 'results') { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', e => { if (!window.__leaving && eng.S.v !== 'lobby' && eng.S.v !== 'results') { e.preventDefault(); e.returnValue = ''; } });
     if (L.pkg.mediaStat.missing) G.toast(`В пакете не найдено ${L.pkg.mediaStat.missing} медиафайлов из ${L.pkg.mediaStat.total}`, 7000);
     setTimeout(() => client.invite(), 600);
   }
@@ -107,11 +107,12 @@
     let client;
     const net = new G.ClientNet(code, cid, {
       status: t => client.status(t),
-      open: mode => { client.setNet(mode); net.send(Object.assign({ k: 'hello', role }, pr)); },
+      open: mode => { client.setNet(mode); client.resendHello(); },
       msg: d => client.deliver(d),
       closed: () => client.setNet('', '🟠 переподключение…'),
     });
     client = new G.Client({ cid, code, send: m => net.send && net.send(m), onKick: () => net.stop() });
+    client.resendHello = () => net.send(Object.assign({ k: 'hello', role, pwd: LS.get('si-pwd-' + code, '') }, pr));
     net.start(); window.NET = net; window.CL = client;
   }
 
