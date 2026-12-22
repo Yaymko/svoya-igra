@@ -36,6 +36,12 @@
     if (it.type === 'html') return `<div class="mw${ld}"><iframe class="m" ${src} sandbox="allow-scripts"></iframe></div>`;
     return `<div class="qtext">${esc(it.v)}</div>`;
   }
+  function itemsHTML(items, auto) {
+    let h = '', row = [];
+    const flush = () => { if (!row.length) return; h += row.length > 1 ? `<div class="mrow n${row.length}">${row.join('')}</div>` : row[0]; row = []; };
+    for (const it of items) { if (it.type === 'image') row.push(itemHTML(it, auto)); else { flush(); h += itemHTML(it, auto); } }
+    flush(); return h;
+  }
   const nm = (P, id) => { const m = P.members.find(x => x.id === id); return m ? m.name : '—'; };
   const av = (P, id) => { const m = P.members.find(x => x.id === id); return m ? `<span class="av" style="--c:${esc(m.color)}">${m.avatar}</span>` : ''; };
 
@@ -77,7 +83,7 @@
         const rev = P.v === 'answer'; let h = head;
         if (!rev) {
           if (P.point) h += P.items.map(i => i.type === 'image' ? `<div class="pt">${itemHTML(i)}</div>` : itemHTML(i, true)).join('');
-          else h += P.items.map(i => itemHTML(i, true)).join('');
+          else h += itemsHTML(P.items, true);
           if (P.opts) h += '<div class="opts">' + P.opts.map(o => `<div class="opt" data-opt="${esc(o.l)}"><b>${esc(o.l)}</b>${o.items.map(i => i.type === 'text' ? `<span>${esc(i.v)}</span>` : itemHTML(i)).join('')}</div>`).join('') + '</div>';
           if (P.point) h += '<div class="sub small">Ответ — место на картинке</div>';
           return h;
@@ -97,7 +103,7 @@
         }
         if (P.ans.comment) h += `<div class="comment">${esc(P.ans.comment)}</div>`;
         if (P.textMode && P.answers && P.answers.length) h += '<div class="answers">' + P.answers.map(a => `<div class="${a.m || ''}">${av(P, a.id)}<b>${esc(a.name)}</b><span class="grow">${esc(a.text || (a.pt ? '📍' : '—'))}</span>${a.stake != null ? `<span class="dim">ставка ${a.stake}</span>` : ''}<span>${a.m === 'r' ? '✅' : a.m === 'w' ? '❌' : ''}</span></div>`).join('') + '</div>';
-        h += P.ans.items.map(i => itemHTML(i, true)).join('');
+        h += itemsHTML(P.ans.items, true);
         return h;
       }
       case 'results': return `<div class="intro"><h1>🏆 Итоги игры</h1>${standings(P)}${statsTable(P)}</div>`;

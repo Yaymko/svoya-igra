@@ -86,7 +86,7 @@ footer{text-align:center}
 .tw-hide{visibility:hidden}
 .mw{display:flex;justify-content:center;max-width:100%}
 .mw.ld::after{content:"⏳ загружается…";color:var(--dim)}.mw.ld img,.mw.ld video{display:none}
-img.m,video.m{max-width:100%;max-height:56vh;border-radius:10px;background:#0003}
+img.m,video.m{max-width:100%;max-height:min(56vh,max(160px,calc(100vh - 400px)));border-radius:10px;background:#0003}
 iframe.m{width:min(1000px,100%);height:56vh;border:0;background:#fff;border-radius:10px}
 .aud{flex-direction:column;align-items:center}.note{font-size:76px;animation:pulse 1.2s infinite}audio.m{width:320px;max-width:90vw}
 .missing{color:#ff9d9d;font-size:15px}
@@ -178,6 +178,8 @@ details{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}summary
 .grow .gtop{margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.grow .gbtns{display:flex;align-items:center;gap:6px}.grow .gbtns .ok{min-height:34px;padding:4px 12px}
 .grow .gfull{display:none;grid-column:1/-1;font-size:14px;padding:4px 0 2px 8px}.grow.open .gfull{display:block}.grow.done .gname::before{content:'🏆 '}
 .grow .x{background:none;min-height:0;padding:2px 8px;color:var(--dim)}
+.mrow{display:flex;gap:12px;justify-content:center;align-items:center;width:100%;max-width:1400px}.mrow .mw{flex:1 1 0;min-width:0}.mrow img.m{max-width:100%;height:auto;max-height:min(52vh,max(150px,calc(100vh - 400px)));object-fit:contain}
+.mrow.n3 img.m,.mrow.n4 img.m{max-height:min(42vh,max(140px,calc(100vh - 400px)))}@media (max-width:600px){.mrow{gap:6px}.mrow img.m{max-height:34vh}}
 </style>
 </head>
 <body>
@@ -3073,6 +3075,12 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
     if (it.type === 'html') return `<div class="mw${ld}"><iframe class="m" ${src} sandbox="allow-scripts"></iframe></div>`;
     return `<div class="qtext">${esc(it.v)}</div>`;
   }
+  function itemsHTML(items, auto) {
+    let h = '', row = [];
+    const flush = () => { if (!row.length) return; h += row.length > 1 ? `<div class="mrow n${row.length}">${row.join('')}</div>` : row[0]; row = []; };
+    for (const it of items) { if (it.type === 'image') row.push(itemHTML(it, auto)); else { flush(); h += itemHTML(it, auto); } }
+    flush(); return h;
+  }
   const nm = (P, id) => { const m = P.members.find(x => x.id === id); return m ? m.name : '—'; };
   const av = (P, id) => { const m = P.members.find(x => x.id === id); return m ? `<span class="av" style="--c:${esc(m.color)}">${m.avatar}</span>` : ''; };
 
@@ -3114,7 +3122,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
         const rev = P.v === 'answer'; let h = head;
         if (!rev) {
           if (P.point) h += P.items.map(i => i.type === 'image' ? `<div class="pt">${itemHTML(i)}</div>` : itemHTML(i, true)).join('');
-          else h += P.items.map(i => itemHTML(i, true)).join('');
+          else h += itemsHTML(P.items, true);
           if (P.opts) h += '<div class="opts">' + P.opts.map(o => `<div class="opt" data-opt="${esc(o.l)}"><b>${esc(o.l)}</b>${o.items.map(i => i.type === 'text' ? `<span>${esc(i.v)}</span>` : itemHTML(i)).join('')}</div>`).join('') + '</div>';
           if (P.point) h += '<div class="sub small">Ответ — место на картинке</div>';
           return h;
@@ -3134,7 +3142,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
         }
         if (P.ans.comment) h += `<div class="comment">${esc(P.ans.comment)}</div>`;
         if (P.textMode && P.answers && P.answers.length) h += '<div class="answers">' + P.answers.map(a => `<div class="${a.m || ''}">${av(P, a.id)}<b>${esc(a.name)}</b><span class="grow">${esc(a.text || (a.pt ? '📍' : '—'))}</span>${a.stake != null ? `<span class="dim">ставка ${a.stake}</span>` : ''}<span>${a.m === 'r' ? '✅' : a.m === 'w' ? '❌' : ''}</span></div>`).join('') + '</div>';
-        h += P.ans.items.map(i => itemHTML(i, true)).join('');
+        h += itemsHTML(P.ans.items, true);
         return h;
       }
       case 'results': return `<div class="intro"><h1>🏆 Итоги игры</h1>${standings(P)}${statsTable(P)}</div>`;
