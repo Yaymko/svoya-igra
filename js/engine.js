@@ -634,6 +634,13 @@
           let pt = null; if (P.point) { const a = (Q.right[0] || '').split(',').map(Number); if (a.length >= 2 && !isNaN(a[0])) pt = a; }
           P.ans = { right: Q.right, items: Q.aitems.map(pi), comment: Q.comment, sel: Q.atype === 'select' ? (Q.right[0] || '').trim() : null, pt };
           P.answers = Object.keys(S.answers).filter(id => this.mem(id)).map(id => { const a = S.answers[id]; return { id, name: this.mem(id).name, text: a.text || (a.opt ? a.opt : ''), pt: a.pt, stake: ['stakeAll', 'final'].includes(S.mode) ? a.stake : null, m: S.marks[id] || null }; });
+          // финал: ответы открываются по одному, от меньшего счёта к большему (порядок фиксируется при первом показе)
+          if (S.mode === 'final' && P.answers.length > 1) {
+            const ck = JSON.stringify(S.cur); if (S.finKey !== ck) { S.finKey = ck; S.finOrder = P.answers.map(a => a.id).sort((x, y) => (this.mem(x).score - this.mem(y).score) || 0); }
+            const ord = S.finOrder.filter(i => P.answers.some(a => a.id === i)).concat(P.answers.map(a => a.id).filter(i => !S.finOrder.includes(i)));
+            const list = ord.map(i => P.answers.find(a => a.id === i)); let n = 0; while (n < list.length && list[n].m) n++;
+            P.answers = list.slice(0, Math.min(list.length, n + 1)); P.finHidden = list.length - P.answers.length;
+          }
         }
       }
       if (S.v === 'results') P.stats = S.members.filter(m => m.role === 'player').map(m => ({ id: m.id, name: m.name, avatar: m.avatar, score: m.score, r: m.st.r, w: m.st.w, first: m.st.first, rt: m.st.rn ? Math.round(m.st.rt / m.st.rn) : null, best: m.st.best }));

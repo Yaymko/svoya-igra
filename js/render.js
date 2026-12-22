@@ -129,6 +129,7 @@
         }
         if (P.ans.comment) h += `<div class="comment">${esc(P.ans.comment)}</div>`;
         if (P.textMode && P.answers && P.answers.length) h += '<div class="answers">' + P.answers.map(a => `<div class="${a.m || ''}">${av(P, a.id)}<b>${esc(a.name)}</b><span class="grow">${esc(a.text || (a.pt ? '📍' : '—'))}</span>${a.stake != null ? `<span class="dim">ставка ${a.stake}</span>` : ''}${isHost ? `<span class="sj"><button class="${a.m === 'r' ? 'ok' : 'sec'}" data-sj="${esc(a.id)}" data-ok="1" title="Верно">✓</button><button class="${a.m === 'w' ? 'bad' : 'sec'}" data-sj="${esc(a.id)}" data-ok="0" title="Неверно">✗</button><button class="${a.m === 'z' ? 'warn' : 'sec'}" data-sj="${esc(a.id)}" data-ok="0" data-z="1" title="Пас / 0">0</button></span>` : `<span>${a.m === 'r' ? '✅' : a.m === 'w' ? '❌' : a.m === 'z' ? '0️⃣' : ''}</span>`}</div>`).join('') + '</div>';
+        if (P.finHidden) h += `<div class="sub small finrest">🔒 Ещё ${P.finHidden} ${P.finHidden === 1 ? 'ответ' : P.finHidden < 5 ? 'ответа' : 'ответов'} — откроется после оценки</div>`;
         h += itemsHTML(P.ans.items, true);
         return h;
       }
