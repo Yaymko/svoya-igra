@@ -256,6 +256,7 @@
         const dt = e.target.closest('[data-delt]'); if (dt) { this.send({ k: 'host', a: 'delt', t: +dt.dataset.delt }); return; }
         const dc = e.target.closest('[data-cell]'); if (dc) { const [t, q] = dc.dataset.cell.split(',').map(Number); this.send({ k: 'host', a: 'delq', t, q }); return; }
       }
+      const sj = e.target.closest('[data-sj]'); if (sj && this.isHost) { this.send({ k: 'host', a: 'mark', id: sj.dataset.sj, ok: sj.dataset.ok === '1', x: 1 }); return; }
       const c = e.target.closest('[data-cell]');
       if (c && P.v === 'board') { const [t, q] = c.dataset.cell.split(',').map(Number); if (P.chooser === this.cid) this.send({ k: 'pick', t, q }); else if (this.isHost || this.isAdmin && P.rules.auto) this.send({ k: 'host', a: 'pick', t, q }); return; }
       const f = e.target.closest('[data-ft]'); if (f && P.v === 'finalRemove' && !f.classList.contains('x')) { if (P.removeTurn === this.cid) this.send({ k: 'remove', t: +f.dataset.ft }); else if (this.isHost) this.send({ k: 'host', a: 'remove', t: +f.dataset.ft }); return; }

@@ -370,6 +370,7 @@
       S.lastJudge = { id, ok, text: shown, d, n: Date.now() };
       for (const l of this.links.values()) l.send({ k: 'sfx', s: ok ? 'right' : 'wrong' });
       this.sys(`${ok ? '✅' : '❌'} ${m.name}${shown ? ': «' + shown + '»' : ''} ${d > 0 ? '+' : ''}${d || ''}`);
+      if (this.textMode() && S.v === 'answer' && !S.rules.auto && S.rules.autoNext && !this.R().final && this.eligible().every(e => S.marks[e])) this.startTimer('show', 'К табло через', S.rules.nextT);
       if (!this.textMode() && S.v === 'question') {
         if (ok) { S.chooser = id; this.reveal(true); return; }
         if (S.mode === 'simple') {
@@ -389,7 +390,7 @@
     judgeSilent(id, ok) { const S = this.S, m = this.mem(id); S.marks[id] = ok ? 'r' : 'w'; m.st[ok ? 'r' : 'w']++; this.addScore(id, this.deltaOf(S.marks[id], id), ok ? 'верно' : 'неверно', S.marks[id]); }
     reveal(go) {
       const S = this.S; S.v = 'answer'; S.buzz.open = false; S.readUntil = null; S.afterRead = null; S.timer = null;
-      if (go && !S.rules.auto && S.rules.autoNext && !this.R().final) this.startTimer('show', 'К табло через', S.rules.nextT);
+      if (go && !S.rules.auto && S.rules.autoNext && !this.R().final && !(this.textMode() && this.eligible().some(e => !S.marks[e]))) this.startTimer('show', 'К табло через', S.rules.nextT);
       else if (S.rules.auto) this.startTimer('show', this.R().final ? 'Итоги через' : 'Дальше через', this.R().final ? S.rules.showT + 6 : S.rules.showT);
       this.commit();
     }

@@ -102,7 +102,7 @@
           h += `<div class="answer">${esc(at)}</div>`;
         }
         if (P.ans.comment) h += `<div class="comment">${esc(P.ans.comment)}</div>`;
-        if (P.textMode && P.answers && P.answers.length) h += '<div class="answers">' + P.answers.map(a => `<div class="${a.m || ''}">${av(P, a.id)}<b>${esc(a.name)}</b><span class="grow">${esc(a.text || (a.pt ? '📍' : '—'))}</span>${a.stake != null ? `<span class="dim">ставка ${a.stake}</span>` : ''}<span>${a.m === 'r' ? '✅' : a.m === 'w' ? '❌' : ''}</span></div>`).join('') + '</div>';
+        if (P.textMode && P.answers && P.answers.length) h += '<div class="answers">' + P.answers.map(a => `<div class="${a.m || ''}">${av(P, a.id)}<b>${esc(a.name)}</b><span class="grow">${esc(a.text || (a.pt ? '📍' : '—'))}</span>${a.stake != null ? `<span class="dim">ставка ${a.stake}</span>` : ''}${isHost ? `<span class="sj"><button class="${a.m === 'r' ? 'ok' : 'sec'}" data-sj="${esc(a.id)}" data-ok="1" title="Верно">✓</button><button class="${a.m === 'w' ? 'bad' : 'sec'}" data-sj="${esc(a.id)}" data-ok="0" title="Неверно">✗</button></span>` : `<span>${a.m === 'r' ? '✅' : a.m === 'w' ? '❌' : ''}</span>`}</div>`).join('') + '</div>';
         h += itemsHTML(P.ans.items, true);
         return h;
       }
