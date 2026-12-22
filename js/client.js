@@ -94,9 +94,12 @@
       if (h !== this.lastStage) {
         this.lastStage = h; G.stopTypewriter();
         const st = $('#stage'); st.innerHTML = h; st.scrollTop = 0; st.dataset.v = P.v;
-        if (P.v === 'question' && P.read && P.read.rem > 0) G.typewrite(st, P.read.speed);
+        const twKey = P.v === 'question' && P.head ? P.head.theme + '|' + P.head.price + '|' + (P.round && P.round.i) : null;
+        if (P.v === 'question' && ((P.read && P.read.rem > 0) || (P.readHold && twKey === this.twKey))) G.typewrite(st, P.rules.speed, twKey);
+        this.twKey = twKey;
         G.fillMedia();
       }
+      G.pauseTypewriter(P.v === 'question' && P.mode === 'simple' && !!P.answerer);
       this.drawSline(); this.drawPlayers(); this.drawActions(); this.drawTop(); this.drawHostPoints(); this.drawJudge();
       $('#stage').classList.toggle('hideimg', !!(P.rules.hideImg && P.v === 'question' && P.answerer && P.mode === 'simple'));
       if (this.isHost || this.isAdmin) this.drawPanel();
@@ -191,7 +194,8 @@
         if (P.answerer === id) main = P.rules.auto ? ansInput() : `<span class="st">🔔 Ваш ответ! Говорите голосом или напишите:</span>${ansInput()}`;
         else if (P.buzz.wrong.includes(id)) main = '<span class="st">Вы уже отвечали на этот вопрос</span>';
         else if (P.answerer) main = `<span class="st">Отвечает ${esc(G.nameOf(P, P.answerer))}…</span>`;
-        else main = `<button class="buzz ${P.buzz.open ? '' : 'closed'}" id="buzz">🔔 ОТВЕТИТЬ</button><span class="st small">${P.buzz.open ? 'или клавиша ' + esc(keyName(LS.get('si-buzzkey', 'Space'))) : 'ждите — раньше времени будет фальстарт'}</span>`;
+        else if ((P.buzz.pass || []).includes(id)) main = '<span class="st">🙅 Вы спасовали — ждём остальных</span>';
+        else main = `<button class="buzz ${P.buzz.open ? '' : 'closed'}" id="buzz">🔔 ОТВЕТИТЬ</button><button class="sec pass" data-act="pass" title="Не знаю — пропустить">🙅 Пас</button><span class="st small">${P.buzz.open ? 'или клавиша ' + esc(keyName(LS.get('si-buzzkey', 'Space'))) : 'ждите — раньше времени будет фальстарт'}</span>`;
       } else if (P.v === 'question' && P.textMode) {
         if (!P.eligible.includes(id)) main = '<span class="st">В этом вопросе вы не участвуете (нужен счёт больше нуля)</span>';
         else main = (P.answered.includes(id) ? '<span class="st ok">✓ ответ принят, можно изменить</span>' : '') + ansInput();
@@ -234,6 +238,7 @@
       if (t.dataset.bid) { this.send({ k: 'bid', v: t.dataset.bid }); return; }
       if (t.id === 'cpsend') { this.send({ k: 'catprice', v: +$('#cpv').value }); return; }
       if (t.dataset.vote) { this.send({ k: 'vote', ok: t.dataset.vote === '1' }); return; }
+      if (t.dataset.act === 'pass') { this.send({ k: 'pass' }); return; }
       if (t.dataset.act === 'appeal') this.send({ k: 'appeal' });
       if (t.dataset.act === 'start') this.send({ k: 'host', a: 'start' });
       if (t.dataset.act === 'sit') this.send({ k: 'role', role: 'player' });

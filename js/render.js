@@ -118,25 +118,31 @@
   }
 
   // ---------- печатная машинка ----------
-  let TW = null;
-  function typewrite(root, speed) {
+  let TW = null, TWP = false, TWS = { key: null, n: 0 };
+  function typewrite(root, speed, key) {
     clearInterval(TW);
     const items = [...root.children].filter(e => !e.classList.contains('head'));
     const texts = new Map(); items.forEach(e => { if (e.classList.contains('qtext')) texts.set(e, e.textContent); });
     if (!texts.size) return;
+    if (TWS.key !== key) TWS = { key, n: 0 };
+    let skip = TWS.n; TWS.n = 0;
     items.forEach(e => e.classList.add('tw-hide'));
     const per = Math.max(1, Math.round(speed / 20)); let i = 0, pos = 0;
-    const step = () => {
+    const step = force => {
+      if (TWP && !force) return;
+      let add = per;
       while (i < items.length) {
         const e = items[i];
         if (e.classList.contains('tw-hide')) { e.classList.remove('tw-hide'); if (texts.has(e)) e.textContent = ''; else e.querySelectorAll('audio[data-auto],video[data-auto]').forEach(m => m.dataset.ok && playEl(m)); }
-        if (texts.has(e)) { const full = texts.get(e); pos += per; e.textContent = full.slice(0, pos); if (pos < full.length) return; pos = 0; }
+        if (texts.has(e)) { const full = texts.get(e); const d = Math.min(add, full.length - pos); pos += d; add -= d; TWS.n += d; e.textContent = full.slice(0, pos); if (pos < full.length) return; pos = 0; }
         i++;
       }
       clearInterval(TW); TW = null;
     };
-    step(); TW = setInterval(step, 50);
+    do step(true); while (TWS.n < skip && i < items.length);
+    if (i < items.length) TW = setInterval(step, 50);
   }
+  function pauseTypewriter(on) { TWP = !!on; }
   function stopTypewriter() { clearInterval(TW); TW = null; }
 
   // ---------- таймер ----------
@@ -159,5 +165,5 @@
   }
   function qrSVG(text) { try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (e) { return ''; } }
 
-  Object.assign(G, { setMedia, fillMedia, replayMedia, itemHTML, stageHTML, typewrite, stopTypewriter, setTimer, flyEmoji, qrSVG, playEl, avHTML: av, nameOf: nm });
+  Object.assign(G, { setMedia, fillMedia, replayMedia, itemHTML, stageHTML, typewrite, stopTypewriter, pauseTypewriter, setTimer, flyEmoji, qrSVG, playEl, avHTML: av, nameOf: nm });
 })();

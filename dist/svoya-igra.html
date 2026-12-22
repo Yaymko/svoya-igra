@@ -3155,25 +3155,31 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
   }
 
   // ---------- печатная машинка ----------
-  let TW = null;
-  function typewrite(root, speed) {
+  let TW = null, TWP = false, TWS = { key: null, n: 0 };
+  function typewrite(root, speed, key) {
     clearInterval(TW);
     const items = [...root.children].filter(e => !e.classList.contains('head'));
     const texts = new Map(); items.forEach(e => { if (e.classList.contains('qtext')) texts.set(e, e.textContent); });
     if (!texts.size) return;
+    if (TWS.key !== key) TWS = { key, n: 0 };
+    let skip = TWS.n; TWS.n = 0;
     items.forEach(e => e.classList.add('tw-hide'));
     const per = Math.max(1, Math.round(speed / 20)); let i = 0, pos = 0;
-    const step = () => {
+    const step = force => {
+      if (TWP && !force) return;
+      let add = per;
       while (i < items.length) {
         const e = items[i];
         if (e.classList.contains('tw-hide')) { e.classList.remove('tw-hide'); if (texts.has(e)) e.textContent = ''; else e.querySelectorAll('audio[data-auto],video[data-auto]').forEach(m => m.dataset.ok && playEl(m)); }
-        if (texts.has(e)) { const full = texts.get(e); pos += per; e.textContent = full.slice(0, pos); if (pos < full.length) return; pos = 0; }
+        if (texts.has(e)) { const full = texts.get(e); const d = Math.min(add, full.length - pos); pos += d; add -= d; TWS.n += d; e.textContent = full.slice(0, pos); if (pos < full.length) return; pos = 0; }
         i++;
       }
       clearInterval(TW); TW = null;
     };
-    step(); TW = setInterval(step, 50);
+    do step(true); while (TWS.n < skip && i < items.length);
+    if (i < items.length) TW = setInterval(step, 50);
   }
+  function pauseTypewriter(on) { TWP = !!on; }
   function stopTypewriter() { clearInterval(TW); TW = null; }
 
   // ---------- таймер ----------
@@ -3196,7 +3202,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
   }
   function qrSVG(text) { try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (e) { return ''; } }
 
-  Object.assign(G, { setMedia, fillMedia, replayMedia, itemHTML, stageHTML, typewrite, stopTypewriter, setTimer, flyEmoji, qrSVG, playEl, avHTML: av, nameOf: nm });
+  Object.assign(G, { setMedia, fillMedia, replayMedia, itemHTML, stageHTML, typewrite, stopTypewriter, pauseTypewriter, setTimer, flyEmoji, qrSVG, playEl, avHTML: av, nameOf: nm });
 })();
 </script>
 <script>'use strict';
@@ -3270,6 +3276,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       if (k === 'host') { if (this.canHost(id) || id === this.owner) this.hostAct(id, d); return; }
       if (S.paused) return;
       if (k === 'buzz') this.buzz(id);
+      else if (k === 'pass') this.pass(id);
       else if (k === 'pick') { if (S.v === 'board' && (S.chooser === id || this.canHost(id))) this.openQ(+d.t, +d.q); }
       else if (k === 'give') this.giveCat(id, d.to);
       else if (k === 'catprice') this.catPrice(id, +d.v);
@@ -3347,6 +3354,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       if (kind === 'bid') { const t = S.auction && S.auction.turn; if (t) this.bid(t, 'pass', true); return; }
       if (kind === 'appeal') { this.finishAppeal(); return; }
       if (kind === 'show' && S.v === 'answer') { this.next(); return; }
+      if (kind === 'think' && S.v === 'question' && S.mode === 'simple' && !S.answerer) { this.reveal(true); return; }
       if (!auto) return;
       if (kind === 'pick' && S.v === 'board') { const free = []; this.R().themes.forEach((T, ti) => T.qs.forEach((_, qi) => { if (!S.played[`${S.round}.${ti}.${qi}`]) free.push([ti, qi]); })); if (free.length) { const [t, q] = free[Math.floor(Math.random() * free.length)]; this.say('Время вышло — вопрос выбран случайно'); this.openQ(t, q); } }
       else if (kind === 'cat' && S.v === 'cat') { const c = this.catCandidates(); if (c.length) this.giveCat(S.chooser, c[Math.floor(Math.random() * c.length)], true); }
@@ -3366,7 +3374,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       if (r >= this.pkg.rounds.length) { S.v = 'results'; S.timer = null; this.commit(); return; }
       if (r < 0) return;
       S.roundT0 = Date.now();
-      Object.assign(S, { round: r, cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, mk: {}, answers: {}, typed: {}, removed: [], timer: null, readUntil: null, afterRead: null, appeal: null, lastJudge: null });
+      Object.assign(S, { round: r, cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, mk: {}, answers: {}, typed: {}, removed: [], timer: null, readUntil: null, readHold: 0, afterRead: null, appeal: null, lastJudge: null });
       for (const l of this.links.values()) l.send({ k: 'sfx', s: 'round' });
       const R = this.R();
       if (R.final) {
@@ -3383,7 +3391,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
     }
     toBoard() {
       const S = this.S;
-      Object.assign(S, { cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, mk: {}, answers: {}, typed: {}, timer: null, readUntil: null, afterRead: null, appeal: null, lastJudge: null });
+      Object.assign(S, { cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, mk: {}, answers: {}, typed: {}, timer: null, readUntil: null, readHold: 0, afterRead: null, appeal: null, lastJudge: null });
       if (this.R().final) { S.v = 'results'; this.commit(); return; }
       S.v = 'board';
       const left = this.R().themes.some((T, ti) => T.qs.some((_, qi) => !S.played[`${S.round}.${ti}.${qi}`]));
@@ -3486,7 +3494,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
     }
     showQuestion() {
       const S = this.S, Q = this.curQ();
-      Object.assign(S, { v: 'question', marks: {}, mk: {}, timer: null, readUntil: null, afterRead: null, typed: {} });
+      Object.assign(S, { v: 'question', marks: {}, mk: {}, timer: null, readUntil: null, readHold: 0, afterRead: null, typed: {} });
       if (S.mode === 'forAll') S.answers = {};
       let pa;
       if (S.mode === 'simple') { S.buzz = { open: false, order: [], wrong: [], t0: 0 }; pa = S.rules.manualBuzz && !S.rules.auto ? null : { buzz: true, kind: 'think', label: 'На раздумье', sec: S.rules.think }; }
@@ -3501,18 +3509,32 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
     openBuzz() { const S = this.S; S.readUntil = null; S.afterRead = null; S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer('think', 'На раздумье', S.rules.think); this.commit(); }
     buzz(id) {
       const S = this.S, m = this.mem(id);
-      if (!m || m.role !== 'player' || S.v !== 'question' || S.mode !== 'simple' || !S.buzz.open || S.buzz.wrong.includes(id) || S.buzz.order.includes(id)) return;
+      if (!m || m.role !== 'player' || S.v !== 'question' || S.mode !== 'simple' || !S.buzz.open || S.buzz.wrong.includes(id) || (S.buzz.pass || []).includes(id) || S.buzz.order.includes(id)) return;
       S.buzz.order.push(id);
       if (S.buzz.order.length === 1) { m.st.first++; m.st.rt += Date.now() - S.buzz.t0; m.st.rn++; }
       const win = +S.rules.buzzWin || 0;
       if (win > 0 && !S.answerer) { if (S.buzz.order.length === 1) setTimeout(() => this.pickBuzz(), win); this.commit(); return; }
-      if (!S.answerer) { S.answerer = id; S.buzz.open = false; this.startTimer('answer', 'Отвечает ' + m.name, S.rules.answer); for (const l of this.links.values()) l.send({ k: 'sfx', s: 'buzz' }); }
+      if (!S.answerer) { this.holdRead(); S.answerer = id; S.buzz.open = false; this.startTimer('answer', 'Отвечает ' + m.name, S.rules.answer); for (const l of this.links.values()) l.send({ k: 'sfx', s: 'buzz' }); }
       this.commit();
     }
+    pass(id) {
+      const S = this.S, m = this.mem(id);
+      if (!m || m.role !== 'player' || S.v !== 'question' || S.mode !== 'simple' || S.answerer === id || S.buzz.wrong.includes(id)) return;
+      S.buzz.pass = S.buzz.pass || []; if (S.buzz.pass.includes(id)) return; S.buzz.pass.push(id);
+      this.sys(`🙅 ${m.name}: пас`); this.checkAllOut();
+      this.commit();
+    }
+    checkAllOut() {
+      const S = this.S; if (S.answerer) return false;
+      const out = new Set([...S.buzz.wrong, ...(S.buzz.pass || [])]);
+      if (this.players().filter(p => this.online(p)).every(p => out.has(p.id))) { this.reveal(true); return true; }
+      return false;
+    }
+    holdRead() { const S = this.S; if (S.readUntil && !S.paused) { S.readHold = Math.max(0, S.readUntil - Date.now()); S.readUntil = null; } }
     pickBuzz() {
       const S = this.S; if (S.v !== 'question' || S.answerer || !S.buzz.order.length) return;
       const cand = S.buzz.order.filter(i => !S.buzz.wrong.includes(i)); const id = cand[Math.floor(Math.random() * cand.length)]; if (!id) return;
-      const m = this.mem(id); S.answerer = id; S.buzz.open = false; this.startTimer('answer', 'Отвечает ' + m.name, S.rules.answer);
+      const m = this.mem(id); this.holdRead(); S.answerer = id; S.buzz.open = false; this.startTimer('answer', 'Отвечает ' + m.name, S.rules.answer);
       if (cand.length > 1) this.sys(`🔔 Нажали почти одновременно: ${cand.map(i => this.mem(i).name).join(', ')} — отвечает ${m.name}`);
       for (const l of this.links.values()) l.send({ k: 'sfx', s: 'buzz' }); this.commit();
     }
@@ -3522,7 +3544,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       if (this.textMode()) {
         if (!this.eligible().includes(id)) return;
         S.answers[id] = Object.assign(S.answers[id] || {}, val);
-        if (S.rules.auto && this.eligible().every(e => { const a = S.answers[e]; return a && (a.text || a.opt || a.pt); })) this.autoJudgeAll();
+        if ((S.rules.auto || Q.atype === 'select') && this.eligible().every(e => { const a = S.answers[e]; return a && (a.text || a.opt || a.pt); })) this.autoJudgeAll();
         this.commit(); return;
       }
       if (id !== S.answerer) {
@@ -3530,7 +3552,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
         return;
       }
       S.typed[id] = val; S.answers[id] = Object.assign(S.answers[id] || {}, val);
-      if (S.rules.auto) this.judge(id, this.check(val));
+      if (S.rules.auto || (Q.atype === 'select' && val.opt)) this.judge(id, this.check(val));
       else this.commit();
     }
     check(val) {
@@ -3557,8 +3579,8 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       if (!this.textMode() && S.v === 'question') {
         if (ok) { S.chooser = id; this.reveal(true); return; }
         if (S.mode === 'simple') {
-          S.buzz.wrong.push(id); S.buzz.order = []; S.answerer = null;
-          const rest = this.players().filter(p => this.online(p) && !S.buzz.wrong.includes(p.id));
+          S.buzz.wrong.push(id); S.buzz.order = []; S.answerer = null; if (S.readHold) { S.readUntil = Date.now() + S.readHold; S.readHold = 0; }
+          const rest = this.players().filter(p => this.online(p) && !S.buzz.wrong.includes(p.id) && !(S.buzz.pass || []).includes(p.id));
           if (!rest.length) { this.reveal(true); return; }
           S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer('think', 'На раздумье', Math.max(5, Math.round(S.rules.think / 2)));
         } else { this.reveal(true); return; }
@@ -3568,7 +3590,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
     autoJudgeAll() {
       const S = this.S; if (S.v !== 'question') return;
       for (const id of this.eligible()) { const a = S.answers[id]; if (!S.marks[id]) this.judgeSilent(id, !!a && this.check(a)); }
-      this.reveal();
+      this.reveal(true);
     }
     judgeSilent(id, ok) { const S = this.S, m = this.mem(id); S.marks[id] = ok ? 'r' : 'w'; m.st[ok ? 'r' : 'w']++; this.addScore(id, this.deltaOf(S.marks[id], id), ok ? 'верно' : 'неверно', S.marks[id]); }
     reveal(go) {
@@ -3694,9 +3716,9 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
         rounds: this.pkg.rounds.map(r => r.name),
         members: S.members.map(m => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, role: m.role, online: this.online(m), score: m.score })),
         chooser: S.chooser, rules: S.rules, paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
-        buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong },
+        buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [] },
         timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused, kind: S.timer.kind } : null,
-        read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now() } : null,
+        readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now() } : null,
         roundKeys: this.roundKeys().length, histN: S.hist.length, delN: (S.deleted || []).filter(x => +(x.q || x.t).split('.')[0] === S.round).length,
         appeal: S.appeal ? { id: S.appeal.id, voters: S.appeal.voters, n: Object.keys(S.appeal.votes).length, voted: Object.keys(S.appeal.votes) } : null,
       };
@@ -3829,9 +3851,12 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       if (h !== this.lastStage) {
         this.lastStage = h; G.stopTypewriter();
         const st = $('#stage'); st.innerHTML = h; st.scrollTop = 0; st.dataset.v = P.v;
-        if (P.v === 'question' && P.read && P.read.rem > 0) G.typewrite(st, P.read.speed);
+        const twKey = P.v === 'question' && P.head ? P.head.theme + '|' + P.head.price + '|' + (P.round && P.round.i) : null;
+        if (P.v === 'question' && ((P.read && P.read.rem > 0) || (P.readHold && twKey === this.twKey))) G.typewrite(st, P.rules.speed, twKey);
+        this.twKey = twKey;
         G.fillMedia();
       }
+      G.pauseTypewriter(P.v === 'question' && P.mode === 'simple' && !!P.answerer);
       this.drawSline(); this.drawPlayers(); this.drawActions(); this.drawTop(); this.drawHostPoints(); this.drawJudge();
       $('#stage').classList.toggle('hideimg', !!(P.rules.hideImg && P.v === 'question' && P.answerer && P.mode === 'simple'));
       if (this.isHost || this.isAdmin) this.drawPanel();
@@ -3926,7 +3951,8 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
         if (P.answerer === id) main = P.rules.auto ? ansInput() : `<span class="st">🔔 Ваш ответ! Говорите голосом или напишите:</span>${ansInput()}`;
         else if (P.buzz.wrong.includes(id)) main = '<span class="st">Вы уже отвечали на этот вопрос</span>';
         else if (P.answerer) main = `<span class="st">Отвечает ${esc(G.nameOf(P, P.answerer))}…</span>`;
-        else main = `<button class="buzz ${P.buzz.open ? '' : 'closed'}" id="buzz">🔔 ОТВЕТИТЬ</button><span class="st small">${P.buzz.open ? 'или клавиша ' + esc(keyName(LS.get('si-buzzkey', 'Space'))) : 'ждите — раньше времени будет фальстарт'}</span>`;
+        else if ((P.buzz.pass || []).includes(id)) main = '<span class="st">🙅 Вы спасовали — ждём остальных</span>';
+        else main = `<button class="buzz ${P.buzz.open ? '' : 'closed'}" id="buzz">🔔 ОТВЕТИТЬ</button><button class="sec pass" data-act="pass" title="Не знаю — пропустить">🙅 Пас</button><span class="st small">${P.buzz.open ? 'или клавиша ' + esc(keyName(LS.get('si-buzzkey', 'Space'))) : 'ждите — раньше времени будет фальстарт'}</span>`;
       } else if (P.v === 'question' && P.textMode) {
         if (!P.eligible.includes(id)) main = '<span class="st">В этом вопросе вы не участвуете (нужен счёт больше нуля)</span>';
         else main = (P.answered.includes(id) ? '<span class="st ok">✓ ответ принят, можно изменить</span>' : '') + ansInput();
@@ -3969,6 +3995,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       if (t.dataset.bid) { this.send({ k: 'bid', v: t.dataset.bid }); return; }
       if (t.id === 'cpsend') { this.send({ k: 'catprice', v: +$('#cpv').value }); return; }
       if (t.dataset.vote) { this.send({ k: 'vote', ok: t.dataset.vote === '1' }); return; }
+      if (t.dataset.act === 'pass') { this.send({ k: 'pass' }); return; }
       if (t.dataset.act === 'appeal') this.send({ k: 'appeal' });
       if (t.dataset.act === 'start') this.send({ k: 'host', a: 'start' });
       if (t.dataset.act === 'sit') this.send({ k: 'role', role: 'player' });

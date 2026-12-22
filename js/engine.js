@@ -69,6 +69,7 @@
       if (k === 'host') { if (this.canHost(id) || id === this.owner) this.hostAct(id, d); return; }
       if (S.paused) return;
       if (k === 'buzz') this.buzz(id);
+      else if (k === 'pass') this.pass(id);
       else if (k === 'pick') { if (S.v === 'board' && (S.chooser === id || this.canHost(id))) this.openQ(+d.t, +d.q); }
       else if (k === 'give') this.giveCat(id, d.to);
       else if (k === 'catprice') this.catPrice(id, +d.v);
@@ -146,6 +147,7 @@
       if (kind === 'bid') { const t = S.auction && S.auction.turn; if (t) this.bid(t, 'pass', true); return; }
       if (kind === 'appeal') { this.finishAppeal(); return; }
       if (kind === 'show' && S.v === 'answer') { this.next(); return; }
+      if (kind === 'think' && S.v === 'question' && S.mode === 'simple' && !S.answerer) { this.reveal(true); return; }
       if (!auto) return;
       if (kind === 'pick' && S.v === 'board') { const free = []; this.R().themes.forEach((T, ti) => T.qs.forEach((_, qi) => { if (!S.played[`${S.round}.${ti}.${qi}`]) free.push([ti, qi]); })); if (free.length) { const [t, q] = free[Math.floor(Math.random() * free.length)]; this.say('Время вышло — вопрос выбран случайно'); this.openQ(t, q); } }
       else if (kind === 'cat' && S.v === 'cat') { const c = this.catCandidates(); if (c.length) this.giveCat(S.chooser, c[Math.floor(Math.random() * c.length)], true); }
@@ -165,7 +167,7 @@
       if (r >= this.pkg.rounds.length) { S.v = 'results'; S.timer = null; this.commit(); return; }
       if (r < 0) return;
       S.roundT0 = Date.now();
-      Object.assign(S, { round: r, cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, mk: {}, answers: {}, typed: {}, removed: [], timer: null, readUntil: null, afterRead: null, appeal: null, lastJudge: null });
+      Object.assign(S, { round: r, cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, mk: {}, answers: {}, typed: {}, removed: [], timer: null, readUntil: null, readHold: 0, afterRead: null, appeal: null, lastJudge: null });
       for (const l of this.links.values()) l.send({ k: 'sfx', s: 'round' });
       const R = this.R();
       if (R.final) {
@@ -182,7 +184,7 @@
     }
     toBoard() {
       const S = this.S;
-      Object.assign(S, { cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, mk: {}, answers: {}, typed: {}, timer: null, readUntil: null, afterRead: null, appeal: null, lastJudge: null });
+      Object.assign(S, { cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, mk: {}, answers: {}, typed: {}, timer: null, readUntil: null, readHold: 0, afterRead: null, appeal: null, lastJudge: null });
       if (this.R().final) { S.v = 'results'; this.commit(); return; }
       S.v = 'board';
       const left = this.R().themes.some((T, ti) => T.qs.some((_, qi) => !S.played[`${S.round}.${ti}.${qi}`]));
@@ -285,7 +287,7 @@
     }
     showQuestion() {
       const S = this.S, Q = this.curQ();
-      Object.assign(S, { v: 'question', marks: {}, mk: {}, timer: null, readUntil: null, afterRead: null, typed: {} });
+      Object.assign(S, { v: 'question', marks: {}, mk: {}, timer: null, readUntil: null, readHold: 0, afterRead: null, typed: {} });
       if (S.mode === 'forAll') S.answers = {};
       let pa;
       if (S.mode === 'simple') { S.buzz = { open: false, order: [], wrong: [], t0: 0 }; pa = S.rules.manualBuzz && !S.rules.auto ? null : { buzz: true, kind: 'think', label: 'На раздумье', sec: S.rules.think }; }
@@ -300,18 +302,32 @@
     openBuzz() { const S = this.S; S.readUntil = null; S.afterRead = null; S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer('think', 'На раздумье', S.rules.think); this.commit(); }
     buzz(id) {
       const S = this.S, m = this.mem(id);
-      if (!m || m.role !== 'player' || S.v !== 'question' || S.mode !== 'simple' || !S.buzz.open || S.buzz.wrong.includes(id) || S.buzz.order.includes(id)) return;
+      if (!m || m.role !== 'player' || S.v !== 'question' || S.mode !== 'simple' || !S.buzz.open || S.buzz.wrong.includes(id) || (S.buzz.pass || []).includes(id) || S.buzz.order.includes(id)) return;
       S.buzz.order.push(id);
       if (S.buzz.order.length === 1) { m.st.first++; m.st.rt += Date.now() - S.buzz.t0; m.st.rn++; }
       const win = +S.rules.buzzWin || 0;
       if (win > 0 && !S.answerer) { if (S.buzz.order.length === 1) setTimeout(() => this.pickBuzz(), win); this.commit(); return; }
-      if (!S.answerer) { S.answerer = id; S.buzz.open = false; this.startTimer('answer', 'Отвечает ' + m.name, S.rules.answer); for (const l of this.links.values()) l.send({ k: 'sfx', s: 'buzz' }); }
+      if (!S.answerer) { this.holdRead(); S.answerer = id; S.buzz.open = false; this.startTimer('answer', 'Отвечает ' + m.name, S.rules.answer); for (const l of this.links.values()) l.send({ k: 'sfx', s: 'buzz' }); }
       this.commit();
     }
+    pass(id) {
+      const S = this.S, m = this.mem(id);
+      if (!m || m.role !== 'player' || S.v !== 'question' || S.mode !== 'simple' || S.answerer === id || S.buzz.wrong.includes(id)) return;
+      S.buzz.pass = S.buzz.pass || []; if (S.buzz.pass.includes(id)) return; S.buzz.pass.push(id);
+      this.sys(`🙅 ${m.name}: пас`); this.checkAllOut();
+      this.commit();
+    }
+    checkAllOut() {
+      const S = this.S; if (S.answerer) return false;
+      const out = new Set([...S.buzz.wrong, ...(S.buzz.pass || [])]);
+      if (this.players().filter(p => this.online(p)).every(p => out.has(p.id))) { this.reveal(true); return true; }
+      return false;
+    }
+    holdRead() { const S = this.S; if (S.readUntil && !S.paused) { S.readHold = Math.max(0, S.readUntil - Date.now()); S.readUntil = null; } }
     pickBuzz() {
       const S = this.S; if (S.v !== 'question' || S.answerer || !S.buzz.order.length) return;
       const cand = S.buzz.order.filter(i => !S.buzz.wrong.includes(i)); const id = cand[Math.floor(Math.random() * cand.length)]; if (!id) return;
-      const m = this.mem(id); S.answerer = id; S.buzz.open = false; this.startTimer('answer', 'Отвечает ' + m.name, S.rules.answer);
+      const m = this.mem(id); this.holdRead(); S.answerer = id; S.buzz.open = false; this.startTimer('answer', 'Отвечает ' + m.name, S.rules.answer);
       if (cand.length > 1) this.sys(`🔔 Нажали почти одновременно: ${cand.map(i => this.mem(i).name).join(', ')} — отвечает ${m.name}`);
       for (const l of this.links.values()) l.send({ k: 'sfx', s: 'buzz' }); this.commit();
     }
@@ -321,7 +337,7 @@
       if (this.textMode()) {
         if (!this.eligible().includes(id)) return;
         S.answers[id] = Object.assign(S.answers[id] || {}, val);
-        if (S.rules.auto && this.eligible().every(e => { const a = S.answers[e]; return a && (a.text || a.opt || a.pt); })) this.autoJudgeAll();
+        if ((S.rules.auto || Q.atype === 'select') && this.eligible().every(e => { const a = S.answers[e]; return a && (a.text || a.opt || a.pt); })) this.autoJudgeAll();
         this.commit(); return;
       }
       if (id !== S.answerer) {
@@ -329,7 +345,7 @@
         return;
       }
       S.typed[id] = val; S.answers[id] = Object.assign(S.answers[id] || {}, val);
-      if (S.rules.auto) this.judge(id, this.check(val));
+      if (S.rules.auto || (Q.atype === 'select' && val.opt)) this.judge(id, this.check(val));
       else this.commit();
     }
     check(val) {
@@ -356,8 +372,8 @@
       if (!this.textMode() && S.v === 'question') {
         if (ok) { S.chooser = id; this.reveal(true); return; }
         if (S.mode === 'simple') {
-          S.buzz.wrong.push(id); S.buzz.order = []; S.answerer = null;
-          const rest = this.players().filter(p => this.online(p) && !S.buzz.wrong.includes(p.id));
+          S.buzz.wrong.push(id); S.buzz.order = []; S.answerer = null; if (S.readHold) { S.readUntil = Date.now() + S.readHold; S.readHold = 0; }
+          const rest = this.players().filter(p => this.online(p) && !S.buzz.wrong.includes(p.id) && !(S.buzz.pass || []).includes(p.id));
           if (!rest.length) { this.reveal(true); return; }
           S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer('think', 'На раздумье', Math.max(5, Math.round(S.rules.think / 2)));
         } else { this.reveal(true); return; }
@@ -367,7 +383,7 @@
     autoJudgeAll() {
       const S = this.S; if (S.v !== 'question') return;
       for (const id of this.eligible()) { const a = S.answers[id]; if (!S.marks[id]) this.judgeSilent(id, !!a && this.check(a)); }
-      this.reveal();
+      this.reveal(true);
     }
     judgeSilent(id, ok) { const S = this.S, m = this.mem(id); S.marks[id] = ok ? 'r' : 'w'; m.st[ok ? 'r' : 'w']++; this.addScore(id, this.deltaOf(S.marks[id], id), ok ? 'верно' : 'неверно', S.marks[id]); }
     reveal(go) {
@@ -493,9 +509,9 @@
         rounds: this.pkg.rounds.map(r => r.name),
         members: S.members.map(m => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, role: m.role, online: this.online(m), score: m.score })),
         chooser: S.chooser, rules: S.rules, paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
-        buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong },
+        buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [] },
         timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused, kind: S.timer.kind } : null,
-        read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now() } : null,
+        readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now() } : null,
         roundKeys: this.roundKeys().length, histN: S.hist.length, delN: (S.deleted || []).filter(x => +(x.q || x.t).split('.')[0] === S.round).length,
         appeal: S.appeal ? { id: S.appeal.id, voters: S.appeal.voters, n: Object.keys(S.appeal.votes).length, voted: Object.keys(S.appeal.votes) } : null,
       };
