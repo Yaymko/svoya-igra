@@ -96,7 +96,7 @@ const mode = process.argv[3] || 'host';
     await host.evaluate(() => { ENG.S.readUntil = Date.now(); }); await host.waitForTimeout(500);
     for (const p of ALL) if (await p.$('#ain')) { await p.fill('#ain', 'финал'); await p.press('#ain', 'Enter'); }
     await host.waitForTimeout(600);
-    if (mode === 'host') { await host.click('[data-h=reveal]'); await host.waitForTimeout(300); const rows = await host.$$eval('[data-h=mark][data-ok="1"]', els => els.map(e => e.dataset.id)); for (const [i, r] of rows.entries()) await host.click(`[data-h=mark][data-id="${r}"][data-ok="${i % 2 ? 0 : 1}"][data-k="1"]`); await host.waitForTimeout(400); await P[1].screenshot({ path: './out/e_final_ans.png' }); await host.click('[data-h=board]'); }
+    if (mode === 'host') { await host.waitForTimeout(400); if ((await S()).v === 'question') await host.click('[data-h=reveal]'); await host.waitForTimeout(300); const rows = await host.$$eval('[data-h=mark][data-ok="1"]', els => els.map(e => e.dataset.id)); for (const [i, r] of rows.entries()) await host.click(`[data-h=mark][data-id="${r}"][data-ok="${i % 2 ? 0 : 1}"][data-k="1"]`); await host.waitForTimeout(400); await P[1].screenshot({ path: './out/e_final_ans.png' }); await host.click('[data-h=board]'); }
     else { await host.evaluate(() => ENG.S.v === 'question' && ENG.autoJudgeAll()); await host.waitForTimeout(300); await host.evaluate(() => ENG.next()); }
     await host.waitForTimeout(800);
     console.log('end v', (await S()).v, JSON.stringify((await S()).members.map(m => [m.name, m.score])));

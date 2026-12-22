@@ -128,7 +128,7 @@
       if (S.mode === 'noRisk') return Q.price * 2;
       return Q.price;
     }
-    deltaOf(mk, id, k) { k = k || (this.S.mk && this.S.mk[id]) || 1; const a = Math.round(this.amountFor(id) * k); if (mk === 'r') return a; if (this.S.mode === 'noRisk') return 0; if (!this.S.rules.penalty && this.S.mode === 'simple') return 0; if (this.S.rules.penaltyAll === false && this.S.mode === 'forAll') return 0; return -a; }
+    deltaOf(mk, id, k) { if (mk === 'z') return 0; k = k || (this.S.mk && this.S.mk[id]) || 1; const a = Math.round(this.amountFor(id) * k); if (mk === 'r') return a; if (this.S.mode === 'noRisk') return 0; if (!this.S.rules.penalty && this.S.mode === 'simple') return 0; if (this.S.rules.penaltyAll === false && this.S.mode === 'forAll') return 0; return -a; }
     addScore(id, d, why, mark) { const m = this.mem(id); if (!m || !d) return; m.score += d; this.S.hist.push({ id, d, why, mark: mark || null }); if (this.S.hist.length > 80) this.S.hist.shift(); if (d > m.st.best) m.st.best = d; }
     startTimer(kind, label, sec) { if (!sec || sec <= 0) { this.S.timer = null; return; } this.S.timer = { kind, label, dur: sec * 1000, end: Date.now() + sec * 1000, rem: sec * 1000, done: false }; }
     lowest(ids) { const ps = (ids || this.players().map(p => p.id)).map(i => this.mem(i)).filter(Boolean); ps.sort((a, b) => a.score - b.score || Math.random() - .5); return ps[0] ? ps[0].id : null; }
@@ -338,7 +338,7 @@
       if (this.textMode()) {
         if (!this.eligible().includes(id)) return;
         S.answers[id] = Object.assign(S.answers[id] || {}, val);
-        if ((S.rules.auto || Q.atype === 'select') && this.eligible().every(e => { const a = S.answers[e]; return a && (a.text || a.opt || a.pt); })) this.autoJudgeAll();
+        if (this.eligible().every(e => { const a = S.answers[e]; return a && (a.text || a.opt || a.pt); })) { if (S.rules.auto || Q.atype === 'select') this.autoJudgeAll(); else { this.sys('✍ Все ответили'); this.reveal(true); } }
         this.commit(); return;
       }
       if (id !== S.answerer) {
@@ -356,20 +356,21 @@
       if (!val.text) return false;
       return G.FUZ.check(val.text, Q.right, Q.wrong);
     }
-    judge(id, ok, byHost, k) {
+    judge(id, ok, byHost, k, zero) {
       const S = this.S, m = this.mem(id); if (!m) return;
-      S.mk = S.mk || {};
-      const cur = S.marks[id], want = ok ? 'r' : 'w', curK = S.mk[id] || 1, kk = +k > 0 && +k <= 100 ? +k : 1;
+      S.mk = S.mk || {}; if (zero) ok = false;
+      const st = x => x === 'r' || x === 'w';
+      const cur = S.marks[id], want = zero ? 'z' : ok ? 'r' : 'w', curK = S.mk[id] || 1, kk = +k > 0 && +k <= 100 ? +k : 1;
       if (cur) this.addScore(id, -this.deltaOf(cur, id, curK), 'отмена');
-      if (cur === want && curK === kk && byHost) { delete S.marks[id]; delete S.mk[id]; if (cur) m.st[cur]--; this.commit(); return; }
+      if (cur === want && curK === kk && byHost) { delete S.marks[id]; delete S.mk[id]; if (st(cur)) m.st[cur]--; this.commit(); return; }
       S.mk[id] = kk;
-      if (cur) m.st[cur]--;
-      S.marks[id] = want; m.st[want]++;
-      const d = this.deltaOf(want, id); this.addScore(id, d, ok ? 'верно' : 'неверно', want);
+      if (st(cur)) m.st[cur]--;
+      S.marks[id] = want; if (st(want)) m.st[want]++;
+      const d = this.deltaOf(want, id); this.addScore(id, d, zero ? 'пас (0)' : ok ? 'верно' : 'неверно', want);
       const a = S.answers[id] || {}; const shown = a.text || (a.opt ? 'вариант ' + a.opt : a.pt ? 'точка на картинке' : '');
-      S.lastJudge = { id, ok, text: shown, d, n: Date.now() };
+      S.lastJudge = { id, ok, z: !!zero, text: shown, d, n: Date.now() };
       for (const l of this.links.values()) l.send({ k: 'sfx', s: ok ? 'right' : 'wrong' });
-      this.sys(`${ok ? '✅' : '❌'} ${m.name}${shown ? ': «' + shown + '»' : ''} ${d > 0 ? '+' : ''}${d || ''}`);
+      this.sys(`${zero ? '0️⃣' : ok ? '✅' : '❌'} ${m.name}${shown ? ': «' + shown + '»' : ''} ${d > 0 ? '+' : ''}${d || ''}`);
       if (this.textMode() && S.v === 'answer' && !S.rules.auto && S.rules.autoNext && !this.R().final && this.eligible().every(e => S.marks[e])) this.startTimer('show', 'К табло через', S.rules.nextT);
       if (!this.textMode() && S.v === 'question') {
         if (ok) { S.chooser = id; this.reveal(true); return; }
@@ -436,11 +437,11 @@
           case 'board': need(host); this.toBoard(); return;
           case 'results': need(host); S.v = 'results'; S.timer = null; break;
           case 'pick': need(host); if (S.v === 'board') this.openQ(+d.t, +d.q); return;
-          case 'mark': need(host); { let x = d.x; if (d.amt != null) { const base = this.amountFor(d.id) || 1; x = Math.abs(+d.amt) / base; if (!+d.amt) break; } this.judge(d.id, !!d.ok, true, x); } return;
+          case 'mark': need(host); { let x = d.x; if (d.amt != null) { const base = this.amountFor(d.id) || 1; x = Math.abs(+d.amt) / base; if (!+d.amt) break; } this.judge(d.id, !!d.ok, true, x, !!d.z); } return;
           case 'reveal': need(host); this.reveal(); return;
           case 'showq': need(host); if (['special', 'stakes'].includes(S.v)) this.showQuestion(); break;
           case 'openbuzz': need(host); this.openBuzz(); return;
-          case 'unplay': need(host); for (const [pid, mk] of Object.entries(S.marks)) { this.addScore(pid, -this.deltaOf(mk, pid, (S.mk || {})[pid]), 'вопрос возвращён'); const m = this.mem(pid); if (m) m.st[mk]--; } delete S.played[`${S.cur.r}.${S.cur.t}.${S.cur.q}`]; this.toBoard(); return;
+          case 'unplay': need(host); for (const [pid, mk] of Object.entries(S.marks)) { this.addScore(pid, -this.deltaOf(mk, pid, (S.mk || {})[pid]), 'вопрос возвращён'); const m = this.mem(pid); if (m && m.st[mk] != null) m.st[mk]--; } delete S.played[`${S.cur.r}.${S.cur.t}.${S.cur.q}`]; this.toBoard(); return;
           case 'skip': need(host); this.toBoard(); return;
           case 'playall': need(host); this.R().themes.forEach((T, ti) => T.qs.forEach((_, qi) => S.played[`${S.round}.${ti}.${qi}`] = 1)); this.toBoard(); return;
           case 'pause': need(host || owner); S.paused = !S.paused;

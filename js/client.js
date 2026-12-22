@@ -124,12 +124,13 @@
         <div class="jright">✔ ${(X.right || []).map(esc).join(' / ') || '—'}</div>
         <div class="jrow">${K(1, 0.5, '½ верно')}${K(1, 1, '✓ Верно')}${K(1, 2, '×2 верно')}</div>
         <div class="jrow">${K(0, 0.5, '½ неверно')}${K(0, 1, '✗ Неверно')}${K(0, 2, '×2 неверно')}</div>
+        <div class="jrow jz"><button class="mkb warn" data-ok="0" data-k="1" data-z="1">0 · Пас<small>без начисления</small></button></div>
         <div class="jrow jc"><input type="number" id="jamt" value="${base}" step="50"><button class="ok" data-amt="1">+ своё</button><button class="bad" data-amt="0">− своё</button></div>`;
       d.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.x != null) { this.jdlgHide = key; d.remove(); return; }
         if (b.dataset.amt != null) { const v = Math.abs(+$('#jamt').value || 0); if (!v) return; this.send({ k: 'host', a: 'mark', id, ok: b.dataset.amt === '1', amt: v }); return; }
-        if (b.dataset.k) this.send({ k: 'host', a: 'mark', id, ok: b.dataset.ok === '1', x: +b.dataset.k });
+        if (b.dataset.k) this.send({ k: 'host', a: 'mark', id, ok: b.dataset.ok === '1', x: +b.dataset.k, z: b.dataset.z === '1' });
       });
       $('#stagewrap').appendChild(d);
     }
@@ -151,7 +152,7 @@
     drawSline() {
       const P = this.P, el = $('#sline'); let t = '';
       if (P.v === 'question') {
-        if (P.lastJudge && !P.lastJudge.ok && Date.now() - P.lastJudge.n < 6000 && P.mode === 'simple' && !P.answerer) t = `❌ ${esc(G.nameOf(P, P.lastJudge.id))}${P.lastJudge.text ? ': «' + esc(P.lastJudge.text) + '»' : ''} — неверно`;
+        if (P.lastJudge && !P.lastJudge.ok && Date.now() - P.lastJudge.n < 6000 && P.mode === 'simple' && !P.answerer) t = `${P.lastJudge.z ? '0️⃣' : '❌'} ${esc(G.nameOf(P, P.lastJudge.id))}${P.lastJudge.text ? ': «' + esc(P.lastJudge.text) + '»' : ''} — ${P.lastJudge.z ? 'пас, без штрафа' : 'неверно'}`;
         else if (P.answerer && P.mode === 'simple') t = `🔔 Отвечает ${G.avHTML(P, P.answerer)} <b>${esc(G.nameOf(P, P.answerer))}</b>`;
         else if (P.answerer) t = `Отвечает ${G.avHTML(P, P.answerer)} <b>${esc(G.nameOf(P, P.answerer))}</b>`;
         else if (P.textMode) t = `✍️ Ответили: ${P.answered.length} из ${P.eligible.length}`;
@@ -256,7 +257,7 @@
         const dt = e.target.closest('[data-delt]'); if (dt) { this.send({ k: 'host', a: 'delt', t: +dt.dataset.delt }); return; }
         const dc = e.target.closest('[data-cell]'); if (dc) { const [t, q] = dc.dataset.cell.split(',').map(Number); this.send({ k: 'host', a: 'delq', t, q }); return; }
       }
-      const sj = e.target.closest('[data-sj]'); if (sj && this.isHost) { this.send({ k: 'host', a: 'mark', id: sj.dataset.sj, ok: sj.dataset.ok === '1', x: 1 }); return; }
+      const sj = e.target.closest('[data-sj]'); if (sj && this.isHost) { this.send({ k: 'host', a: 'mark', id: sj.dataset.sj, ok: sj.dataset.ok === '1', x: 1, z: sj.dataset.z === '1' }); return; }
       const c = e.target.closest('[data-cell]');
       if (c && P.v === 'board') { const [t, q] = c.dataset.cell.split(',').map(Number); if (P.chooser === this.cid) this.send({ k: 'pick', t, q }); else if (this.isHost || this.isAdmin && P.rules.auto) this.send({ k: 'host', a: 'pick', t, q }); return; }
       const f = e.target.closest('[data-ft]'); if (f && P.v === 'finalRemove' && !f.classList.contains('x')) { if (P.removeTurn === this.cid) this.send({ k: 'remove', t: +f.dataset.ft }); else if (this.isHost) this.send({ k: 'host', a: 'remove', t: +f.dataset.ft }); return; }
@@ -312,7 +313,7 @@
           const a = (X.answers || {})[id] || {}, mk = P.marks[id], hint = (X.hints || {})[id];
           const txt = a.text ? `«${esc(a.text)}»` : a.opt ? 'вариант ' + esc(a.opt) : a.pt ? '📍 точка' : '';
           return `<div class="prow"><span class="n">${G.avHTML(P, id)} ${esc(G.nameOf(P, id))}${txt || a.stake != null ? `<small>${txt}${a.stake != null && P.mode !== 'forAll' ? ' · ставка ' + a.stake : ''}${txt ? (hint ? ' <em class="okc">🤖 похоже на верный</em>' : ' <em class="badc">🤖 не похоже</em>') : ''}</small>` : ''}</span>
-            </div><div class="mkrow">${[[1, 0.5, '½'], [1, 1, '✓'], [1, 2, '×2'], [0, 0.5, '½'], [0, 1, '✗'], [0, 2, '×2']].map(([ok, k, l]) => { const on = mk === (ok ? 'r' : 'w') && ((P.mk || {})[id] || 1) === k; return `<button class="${on ? (ok ? 'ok' : 'bad') : 'sec'} mkb ${ok ? 'r' : 'w'}" data-h="mark" data-id="${esc(id)}" data-ok="${ok}" data-k="${k}" title="${ok ? 'Верно' : 'Неверно'}${k !== 1 ? ' ×' + k : ''}">${l}</button>`; }).join('')}</div>`;
+            </div><div class="mkrow">${[[1, 0.5, '½'], [1, 1, '✓'], [1, 2, '×2'], [0, 0.5, '½'], [0, 1, '✗'], [0, 2, '×2']].map(([ok, k, l]) => { const on = mk === (ok ? 'r' : 'w') && ((P.mk || {})[id] || 1) === k; return `<button class="${on ? (ok ? 'ok' : 'bad') : 'sec'} mkb ${ok ? 'r' : 'w'}" data-h="mark" data-id="${esc(id)}" data-ok="${ok}" data-k="${k}" title="${ok ? 'Верно' : 'Неверно'}${k !== 1 ? ' ×' + k : ''}">${l}</button>`; }).join('')}<button class="${mk === 'z' ? 'warn' : 'sec'} mkb z" data-h="mark" data-id="${esc(id)}" data-ok="0" data-k="1" data-z="1" title="Пас / 0 — без начисления">0</button></div>`;
         }).join('');
       }
       if (v === 'finalRemove') h += '<div class="note">Темы убирают игроки по очереди. Можно убрать за них — кликом по теме на экране.</div>';
@@ -333,7 +334,7 @@
       const a = b.dataset.h, id = b.dataset.id, H = o => this.send(Object.assign({ k: 'host' }, o));
       if (a === 'msg') { const t = prompt('Сообщение всем:'); if (t) H({ a: 'msg', text: t }); }
       else if (a === 'next') H({ a: 'round', r: this.P.round.i + 1 });
-      else if (a === 'mark') H({ a: 'mark', id, ok: b.dataset.ok === '1', x: +b.dataset.k || 1 });
+      else if (a === 'mark') H({ a: 'mark', id, ok: b.dataset.ok === '1', x: +b.dataset.k || 1, z: b.dataset.z === '1' });
       else if (a === 'timer') H({ a: 'timer', s: +b.dataset.s });
       else if (a === 'kick') { if (confirm('Удалить ' + G.nameOf(this.P, id) + ' из игры?')) H({ a: 'kick', id }); }
       else if (a === 'reset') { if (confirm('Начать заново? Счёт обнулится.')) H({ a: 'reset' }); }

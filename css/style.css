@@ -153,7 +153,7 @@ details{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}summary
 @media (min-width:901px){ body:not(.side-open) #side{display:flex} #b-side{display:none} }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media (max-width:600px){.board .cell{font-size:13px;min-height:44px;border-radius:6px}.board .th{font-size:12px;padding:4px 6px}.board{gap:3px}#stage{padding:10px}}
-.mkrow{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding:2px 0 8px;border-bottom:1px solid #1c2c70}
+.mkrow{display:grid;grid-template-columns:repeat(6,1fr) .8fr;gap:4px;padding:2px 0 8px;border-bottom:1px solid #1c2c70}
 .mkb{min-height:34px;padding:0;font-weight:700}.mkb.r:not(.ok){color:#7df0a6}.mkb.w:not(.bad){color:#ff9d9d}.mkb:nth-child(4){margin-left:8px}
 .board .th.del{cursor:pointer;outline:2px dashed var(--bad)}.board .th.del:hover,.board .cell.del:hover{background:var(--bad)}.board .cell.del{outline:2px dashed #e0453a88;cursor:pointer}
 .delhint{color:#ff9d9d}.keyrow{align-items:center}
@@ -172,3 +172,4 @@ details{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}summary
 .mrow{display:flex;gap:12px;justify-content:center;align-items:center;width:100%;max-width:1400px}.mrow .mw{flex:1 1 0;min-width:0}.mrow img.m{max-width:100%;height:auto;max-height:min(52vh,max(150px,calc(100vh - 400px)));object-fit:contain}
 .mrow.n3 img.m,.mrow.n4 img.m{max-height:min(42vh,max(140px,calc(100vh - 400px)))}@media (max-width:600px){.mrow{gap:6px}.mrow img.m{max-height:34vh}}
 .answers .sj{display:flex;gap:6px}.answers .sj button{min-height:34px;min-width:44px;padding:2px 10px;font-weight:700}
+.jdlg .jrow.jz{grid-template-columns:1fr}.mkb.z:not(.warn){color:#ffd27a}
