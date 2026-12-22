@@ -129,7 +129,7 @@
     }
     drawJudge() {
       const P = this.P, X = this.X; let d = $('#jdlg');
-      const id = P.answerer, key = id + '|' + (P.head ? P.head.theme + P.head.price : '') + '|' + (P.buzz.wrong || []).length;
+      const id = P.answerer, key = id + '|' + (P.head ? P.head.theme + P.head.price : '') + '|' + (P.buzz.wrong || []).length + '|' + (P.said || '');
       const show = this.isHost && X && P.rules.judgeDlg !== false && !P.rules.auto && P.v === 'question' && id && !P.marks[id] && !P.textMode && this.jdlgHide !== key;
       if (!show) { if (d) d.remove(); return; }
       if (d && d.dataset.key === key) return;
@@ -140,7 +140,7 @@
       d = document.createElement('div'); d.id = 'jdlg'; d.className = 'jdlg'; d.dataset.key = key;
       const K = (ok, k, t) => `<button class="mkb ${ok ? 'ok' : 'bad'}" data-ok="${ok}" data-k="${k}">${t}<small>${ok ? '+' : '−'}${Math.round(base * k)}</small></button>`;
       d.innerHTML = `<div class="jhead">${m.avatar} <b>${esc(m.name)}</b> отвечает${P.head && P.head.price !== '' ? ` · ${esc(String(P.head.price))}` : ''}<button class="jx" data-x title="Скрыть">✕</button></div>
-        ${said ? `<div class="jsaid">Ответ: «${esc(said)}»</div>` : ''}
+        <div class="jsaid ${said ? '' : 'wait'}">${said ? `${esc(m.name)} ответил: <b>«${esc(said)}»</b>${a.pt ? '' : (X.hints || {})[id] ? ' <em class="okc">🤖 похоже на верный</em>' : ' <em class="badc">🤖 не похоже</em>'}` : `✍ ${esc(m.name)} отвечает голосом или ещё пишет…`}</div>
         <div class="jright">✔ ${(X.right || []).map(esc).join(' / ') || '—'}</div>
         <div class="jrow">${K(1, 0.5, '½ верно')}${K(1, 1, '✓ Верно')}${K(1, 2, '×2 верно')}</div>
         <div class="jrow">${K(0, 0.5, '½ неверно')}${K(0, 1, '✗ Неверно')}${K(0, 2, '×2 неверно')}</div>
@@ -173,8 +173,8 @@
       const P = this.P, el = $('#sline'); let t = '';
       if (P.v === 'question') {
         if (P.lastJudge && !P.lastJudge.ok && Date.now() - P.lastJudge.n < 6000 && P.mode === 'simple' && !P.answerer) t = `${P.lastJudge.z ? '0️⃣' : '❌'} ${esc(G.nameOf(P, P.lastJudge.id))}${P.lastJudge.text ? ': «' + esc(P.lastJudge.text) + '»' : ''} — ${P.lastJudge.z ? 'пас, без штрафа' : 'неверно'}`;
-        else if (P.answerer && P.mode === 'simple') t = `🔔 Отвечает ${G.avHTML(P, P.answerer)} <b>${esc(G.nameOf(P, P.answerer))}</b>`;
-        else if (P.answerer) t = `Отвечает ${G.avHTML(P, P.answerer)} <b>${esc(G.nameOf(P, P.answerer))}</b>`;
+        else if (P.answerer && P.mode === 'simple') t = `🔔 Отвечает ${G.avHTML(P, P.answerer)} <b>${esc(G.nameOf(P, P.answerer))}</b>${P.said ? `: <span class="said">«${esc(P.said)}»</span>` : ''}`;
+        else if (P.answerer) t = `Отвечает ${G.avHTML(P, P.answerer)} <b>${esc(G.nameOf(P, P.answerer))}</b>${P.said ? `: <span class="said">«${esc(P.said)}»</span>` : ''}`;
         else if (P.textMode) t = `✍️ Ответили: ${P.answered.length} из ${P.eligible.length}`;
         else if (P.mode === 'simple' && !P.buzz.open) t = P.read ? '📖 Читаем вопрос…' : (P.rules.manualBuzz ? '⏳ Кнопка откроется по сигналу ведущего' : '');
         else if (P.mode === 'simple' && P.buzz.open) t = '🔔 Кнопка открыта!';

@@ -597,7 +597,7 @@
         chooser: S.chooser, rules: Object.assign({}, S.rules, { pwd: S.rules.pwd ? 1 : '' }), paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
         buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [] },
         timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused, kind: S.timer.kind } : null,
-        seqSkip: S.v === 'question' ? (S.seqSkip || 0) : 0, readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now(), tot: S.readTot || 0 } : null, readLeft: S.v === 'question' && S.readHold ? S.readHold : null,
+        said: S.v === 'question' && S.answerer && S.typed[S.answerer] ? (() => { const a = S.typed[S.answerer]; return a.text || (a.opt ? 'вариант ' + a.opt : a.pt ? '📍 точка на картинке' : ''); })() : null, seqSkip: S.v === 'question' ? (S.seqSkip || 0) : 0, readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now(), tot: S.readTot || 0 } : null, readLeft: S.v === 'question' && S.readHold ? S.readHold : null,
         roundKeys: this.roundKeys().length, histN: S.hist.length, delN: (S.deleted || []).filter(x => +(x.q || x.t).split('.')[0] === S.round).length,
         appeal: S.appeal ? { id: S.appeal.id, voters: S.appeal.voters, n: Object.keys(S.appeal.votes).length, voted: Object.keys(S.appeal.votes) } : null,
       };

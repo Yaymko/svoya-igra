@@ -186,6 +186,7 @@ details{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}summary
 .abar{width:min(320px,80vw);height:6px;border-radius:3px;background:#ffffff22;overflow:hidden;margin-top:6px}.abar i{display:block;height:100%;width:0;background:var(--gold,#f5c542);transition:width .25s linear}video.m+.abar{width:min(640px,90%)}
 .qtext .tc{opacity:0;transition:opacity .35s ease-out}.qtext .tc.on{opacity:1}
 #stage[data-pimg] img.m:not(.pr){clip-path:inset(0 0 100% 0)}#stage[data-pimg] .pt img.m,#stage[data-pimg] .opt img.m{clip-path:none}img.m.pr{animation:pimg 3s linear both}@keyframes pimg{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+.jdlg .jsaid{font-size:20px;line-height:1.3;padding:10px 12px;background:#ffffff14;border-left:4px solid var(--gold,#f5c542)}.jdlg .jsaid b{color:#fff}.jdlg .jsaid em{font-size:13px;font-style:normal;margin-left:6px}.jdlg .jsaid.wait{font-size:14px;color:var(--dim);border-left-color:#ffffff33}.okc{color:#7df0a6}.badc{color:#ff9d9d}.said{color:#fff;font-weight:800;background:#ffffff1a;border-radius:6px;padding:0 8px}
 </style>
 </head>
 <body>
@@ -3902,7 +3903,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
         chooser: S.chooser, rules: Object.assign({}, S.rules, { pwd: S.rules.pwd ? 1 : '' }), paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
         buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [] },
         timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused, kind: S.timer.kind } : null,
-        seqSkip: S.v === 'question' ? (S.seqSkip || 0) : 0, readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now(), tot: S.readTot || 0 } : null, readLeft: S.v === 'question' && S.readHold ? S.readHold : null,
+        said: S.v === 'question' && S.answerer && S.typed[S.answerer] ? (() => { const a = S.typed[S.answerer]; return a.text || (a.opt ? 'вариант ' + a.opt : a.pt ? '📍 точка на картинке' : ''); })() : null, seqSkip: S.v === 'question' ? (S.seqSkip || 0) : 0, readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now(), tot: S.readTot || 0 } : null, readLeft: S.v === 'question' && S.readHold ? S.readHold : null,
         roundKeys: this.roundKeys().length, histN: S.hist.length, delN: (S.deleted || []).filter(x => +(x.q || x.t).split('.')[0] === S.round).length,
         appeal: S.appeal ? { id: S.appeal.id, voters: S.appeal.voters, n: Object.keys(S.appeal.votes).length, voted: Object.keys(S.appeal.votes) } : null,
       };
@@ -4070,7 +4071,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
     }
     drawJudge() {
       const P = this.P, X = this.X; let d = $('#jdlg');
-      const id = P.answerer, key = id + '|' + (P.head ? P.head.theme + P.head.price : '') + '|' + (P.buzz.wrong || []).length;
+      const id = P.answerer, key = id + '|' + (P.head ? P.head.theme + P.head.price : '') + '|' + (P.buzz.wrong || []).length + '|' + (P.said || '');
       const show = this.isHost && X && P.rules.judgeDlg !== false && !P.rules.auto && P.v === 'question' && id && !P.marks[id] && !P.textMode && this.jdlgHide !== key;
       if (!show) { if (d) d.remove(); return; }
       if (d && d.dataset.key === key) return;
@@ -4081,7 +4082,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       d = document.createElement('div'); d.id = 'jdlg'; d.className = 'jdlg'; d.dataset.key = key;
       const K = (ok, k, t) => `<button class="mkb ${ok ? 'ok' : 'bad'}" data-ok="${ok}" data-k="${k}">${t}<small>${ok ? '+' : '−'}${Math.round(base * k)}</small></button>`;
       d.innerHTML = `<div class="jhead">${m.avatar} <b>${esc(m.name)}</b> отвечает${P.head && P.head.price !== '' ? ` · ${esc(String(P.head.price))}` : ''}<button class="jx" data-x title="Скрыть">✕</button></div>
-        ${said ? `<div class="jsaid">Ответ: «${esc(said)}»</div>` : ''}
+        <div class="jsaid ${said ? '' : 'wait'}">${said ? `${esc(m.name)} ответил: <b>«${esc(said)}»</b>${a.pt ? '' : (X.hints || {})[id] ? ' <em class="okc">🤖 похоже на верный</em>' : ' <em class="badc">🤖 не похоже</em>'}` : `✍ ${esc(m.name)} отвечает голосом или ещё пишет…`}</div>
         <div class="jright">✔ ${(X.right || []).map(esc).join(' / ') || '—'}</div>
         <div class="jrow">${K(1, 0.5, '½ верно')}${K(1, 1, '✓ Верно')}${K(1, 2, '×2 верно')}</div>
         <div class="jrow">${K(0, 0.5, '½ неверно')}${K(0, 1, '✗ Неверно')}${K(0, 2, '×2 неверно')}</div>
@@ -4114,8 +4115,8 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       const P = this.P, el = $('#sline'); let t = '';
       if (P.v === 'question') {
         if (P.lastJudge && !P.lastJudge.ok && Date.now() - P.lastJudge.n < 6000 && P.mode === 'simple' && !P.answerer) t = `${P.lastJudge.z ? '0️⃣' : '❌'} ${esc(G.nameOf(P, P.lastJudge.id))}${P.lastJudge.text ? ': «' + esc(P.lastJudge.text) + '»' : ''} — ${P.lastJudge.z ? 'пас, без штрафа' : 'неверно'}`;
-        else if (P.answerer && P.mode === 'simple') t = `🔔 Отвечает ${G.avHTML(P, P.answerer)} <b>${esc(G.nameOf(P, P.answerer))}</b>`;
-        else if (P.answerer) t = `Отвечает ${G.avHTML(P, P.answerer)} <b>${esc(G.nameOf(P, P.answerer))}</b>`;
+        else if (P.answerer && P.mode === 'simple') t = `🔔 Отвечает ${G.avHTML(P, P.answerer)} <b>${esc(G.nameOf(P, P.answerer))}</b>${P.said ? `: <span class="said">«${esc(P.said)}»</span>` : ''}`;
+        else if (P.answerer) t = `Отвечает ${G.avHTML(P, P.answerer)} <b>${esc(G.nameOf(P, P.answerer))}</b>${P.said ? `: <span class="said">«${esc(P.said)}»</span>` : ''}`;
         else if (P.textMode) t = `✍️ Ответили: ${P.answered.length} из ${P.eligible.length}`;
         else if (P.mode === 'simple' && !P.buzz.open) t = P.read ? '📖 Читаем вопрос…' : (P.rules.manualBuzz ? '⏳ Кнопка откроется по сигналу ведущего' : '');
         else if (P.mode === 'simple' && P.buzz.open) t = '🔔 Кнопка открыта!';
