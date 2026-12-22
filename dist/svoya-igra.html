@@ -3348,7 +3348,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       else if (kind === 'catprice' && S.v === 'catPrice') this.catPrice(S.answerer, S.special.range.min, true);
       else if (kind === 'remove' && S.v === 'finalRemove') { const left = this.R().themes.map((_, i) => i).filter(i => !S.removed.includes(i)); this.removeTheme(left[Math.floor(Math.random() * left.length)]); }
       else if (kind === 'stake' && S.v === 'stakes') { for (const id of this.eligible()) if (!S.answers[id] || S.answers[id].stake == null) S.answers[id] = Object.assign(S.answers[id] || {}, { stake: 1 }); this.showQuestion(); }
-      else if (kind === 'think' && S.v === 'question' && S.mode === 'simple') this.reveal();
+      else if (kind === 'think' && S.v === 'question' && S.mode === 'simple') this.reveal(true);
       else if (kind === 'answer' && S.v === 'question') { if (this.textMode()) this.autoJudgeAll(); else if (S.answerer) this.judge(S.answerer, false); }
       else if (kind === 'text' && S.v === 'question') this.autoJudgeAll();
       else if (kind === 'roundEnd') this.goRound(S.round + 1);
@@ -3550,13 +3550,13 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       for (const l of this.links.values()) l.send({ k: 'sfx', s: ok ? 'right' : 'wrong' });
       this.sys(`${ok ? '✅' : '❌'} ${m.name}${shown ? ': «' + shown + '»' : ''} ${d > 0 ? '+' : ''}${d || ''}`);
       if (!this.textMode() && S.v === 'question') {
-        if (ok) { S.chooser = id; this.reveal(); if (!S.rules.auto && S.rules.autoNext) { this.startTimer('show', 'К табло через', S.rules.nextT); this.commit(); } return; }
+        if (ok) { S.chooser = id; this.reveal(true); return; }
         if (S.mode === 'simple') {
           S.buzz.wrong.push(id); S.buzz.order = []; S.answerer = null;
           const rest = this.players().filter(p => this.online(p) && !S.buzz.wrong.includes(p.id));
-          if (!rest.length) { this.reveal(); return; }
+          if (!rest.length) { this.reveal(true); return; }
           S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer('think', 'На раздумье', Math.max(5, Math.round(S.rules.think / 2)));
-        } else { this.reveal(); return; }
+        } else { this.reveal(true); return; }
       }
       this.commit();
     }
@@ -3566,9 +3566,10 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       this.reveal();
     }
     judgeSilent(id, ok) { const S = this.S, m = this.mem(id); S.marks[id] = ok ? 'r' : 'w'; m.st[ok ? 'r' : 'w']++; this.addScore(id, this.deltaOf(S.marks[id], id), ok ? 'верно' : 'неверно', S.marks[id]); }
-    reveal() {
+    reveal(go) {
       const S = this.S; S.v = 'answer'; S.buzz.open = false; S.readUntil = null; S.afterRead = null; S.timer = null;
-      if (S.rules.auto) this.startTimer('show', this.R().final ? 'Итоги через' : 'Дальше через', this.R().final ? S.rules.showT + 6 : S.rules.showT);
+      if (go && !S.rules.auto && S.rules.autoNext && !this.R().final) this.startTimer('show', 'К табло через', S.rules.nextT);
+      else if (S.rules.auto) this.startTimer('show', this.R().final ? 'Итоги через' : 'Дальше через', this.R().final ? S.rules.showT + 6 : S.rules.showT);
       this.commit();
     }
     // --- апелляция (оспорить «неверно») ---
