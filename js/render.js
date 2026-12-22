@@ -16,7 +16,7 @@
   }
   document.addEventListener('timeupdate', e => { const m = e.target, b = m.parentElement && m.parentElement.querySelector('.abar i'); if (b && m.duration) b.style.width = (m.currentTime / m.duration * 100) + '%'; }, true);
   document.addEventListener('ended', e => { const b = e.target.parentElement && e.target.parentElement.querySelector('.abar i'); if (b) b.style.width = '100%'; }, true);
-  function playEl(m) { m.muted = !!G.SND.muted; m.volume = G.SND.vol; m.play().catch(() => soundTip()); }
+  function playEl(m) { if (document.body.classList.contains('paused')) { m.dataset.want = 1; return; } delete m.dataset.want; m.muted = !!G.SND.muted; m.volume = G.SND.vol; m.play().catch(() => soundTip()); }
   function soundTip() {
     if (soundTipShown || G.$('#soundtip')) return; soundTipShown = true;
     const d = document.createElement('div'); d.className = 'overlay'; d.id = 'soundtip'; d.innerHTML = '<div>🔊 Нажмите, чтобы включить звук</div>';

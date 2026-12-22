@@ -141,7 +141,7 @@
       const now = Date.now();
       if (this.bots && this.bots.size) this.botTick(now);
       if (S.readUntil && now >= S.readUntil) { S.readUntil = null; const pa = S.afterRead; S.afterRead = null; if (pa && S.v === 'question') { if (pa.buzz) { S.buzz.open = true; S.buzz.t0 = Date.now(); } this.startTimer(pa.kind, pa.label, pa.sec); this.commit(); } }
-      if (S.timer && !S.timer.done && now >= S.timer.end) { S.timer.done = true; this.onTimerEnd(S.timer.kind); this.commit(); }
+      if (S.timer && !S.timer.done && !S.timer.hold && now >= S.timer.end) { S.timer.done = true; this.onTimerEnd(S.timer.kind); this.commit(); }
     }
     onTimerEnd(kind) {
       const S = this.S, auto = S.rules.auto;
@@ -422,6 +422,8 @@
         return;
       }
       S.typed[id] = val; S.answers[id] = Object.assign(S.answers[id] || {}, val);
+      // ответ пришёл — ведущий решает, таймер ответа стоит
+      if (!S.rules.auto && !(Q.atype === 'select' && val.opt) && S.timer && S.timer.kind === 'answer' && !S.timer.hold) { if (!S.paused) S.timer.rem = Math.max(0, S.timer.end - Date.now()); S.timer.hold = true; S.timer.label = '⚖ Ведущий проверяет ответ ' + ((this.mem(id) || {}).name || ''); }
       if (S.rules.auto || (Q.atype === 'select' && val.opt)) this.judge(id, this.check(val));
       else this.commit();
     }
@@ -522,7 +524,7 @@
           case 'skip': need(host); this.toBoard(); return;
           case 'playall': need(host); this.R().themes.forEach((T, ti) => T.qs.forEach((_, qi) => S.played[`${S.round}.${ti}.${qi}`] = 1)); this.toBoard(); return;
           case 'pause': need(host || owner); S.paused = !S.paused;
-            if (S.timer) { if (S.paused) S.timer.rem = Math.max(0, S.timer.end - Date.now()); else S.timer.end = Date.now() + S.timer.rem; }
+            if (S.timer && !S.timer.hold) { if (S.paused) S.timer.rem = Math.max(0, S.timer.end - Date.now()); else S.timer.end = Date.now() + S.timer.rem; }
             if (S.readUntil) { if (S.paused) S.readRem = Math.max(0, S.readUntil - Date.now()); else S.readUntil = Date.now() + S.readRem; }
             break;
           case 'undo': need(host); { const h = S.hist.pop(); if (h) { const m = this.mem(h.id); if (m) m.score -= h.d; if (h.mark && S.marks[h.id] === h.mark) delete S.marks[h.id]; } } break;
@@ -596,7 +598,7 @@
         members: S.members.map(m => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, role: m.role, online: this.online(m), score: m.score })),
         chooser: S.chooser, rules: Object.assign({}, S.rules, { pwd: S.rules.pwd ? 1 : '' }), paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
         buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [] },
-        timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused, kind: S.timer.kind } : null,
+        timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused || S.timer.hold ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused || !!S.timer.hold, kind: S.timer.kind } : null,
         said: S.v === 'question' && S.answerer && S.typed[S.answerer] ? (() => { const a = S.typed[S.answerer]; return a.text || (a.opt ? 'вариант ' + a.opt : a.pt ? '📍 точка на картинке' : ''); })() : null, seqSkip: S.v === 'question' ? (S.seqSkip || 0) : 0, readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now(), tot: S.readTot || 0 } : null, readLeft: S.v === 'question' && S.readHold ? S.readHold : null,
         roundKeys: this.roundKeys().length, histN: S.hist.length, delN: (S.deleted || []).filter(x => +(x.q || x.t).split('.')[0] === S.round).length,
         appeal: S.appeal ? { id: S.appeal.id, voters: S.appeal.voters, n: Object.keys(S.appeal.votes).length, voted: Object.keys(S.appeal.votes) } : null,

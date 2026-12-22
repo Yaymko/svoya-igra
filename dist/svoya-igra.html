@@ -187,6 +187,7 @@ details{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}summary
 .qtext .tc{opacity:0;transition:opacity .35s ease-out}.qtext .tc.on{opacity:1}
 #stage[data-pimg] img.m:not(.pr){clip-path:inset(0 0 100% 0)}#stage[data-pimg] .pt img.m,#stage[data-pimg] .opt img.m{clip-path:none}img.m.pr{animation:pimg 3s linear both}@keyframes pimg{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
 .jdlg .jsaid{font-size:20px;line-height:1.3;padding:10px 12px;background:#ffffff14;border-left:4px solid var(--gold,#f5c542)}.jdlg .jsaid b{color:#fff}.jdlg .jsaid em{font-size:13px;font-style:normal;margin-left:6px}.jdlg .jsaid.wait{font-size:14px;color:var(--dim);border-left-color:#ffffff33}.okc{color:#7df0a6}.badc{color:#ff9d9d}.said{color:#fff;font-weight:800;background:#ffffff1a;border-radius:6px;padding:0 8px}
+body.paused #stage img.m.pr{animation-play-state:paused}
 </style>
 </head>
 <body>
@@ -3064,7 +3065,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
   }
   document.addEventListener('timeupdate', e => { const m = e.target, b = m.parentElement && m.parentElement.querySelector('.abar i'); if (b && m.duration) b.style.width = (m.currentTime / m.duration * 100) + '%'; }, true);
   document.addEventListener('ended', e => { const b = e.target.parentElement && e.target.parentElement.querySelector('.abar i'); if (b) b.style.width = '100%'; }, true);
-  function playEl(m) { m.muted = !!G.SND.muted; m.volume = G.SND.vol; m.play().catch(() => soundTip()); }
+  function playEl(m) { if (document.body.classList.contains('paused')) { m.dataset.want = 1; return; } delete m.dataset.want; m.muted = !!G.SND.muted; m.volume = G.SND.vol; m.play().catch(() => soundTip()); }
   function soundTip() {
     if (soundTipShown || G.$('#soundtip')) return; soundTipShown = true;
     const d = document.createElement('div'); d.className = 'overlay'; d.id = 'soundtip'; d.innerHTML = '<div>🔊 Нажмите, чтобы включить звук</div>';
@@ -3447,7 +3448,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       const now = Date.now();
       if (this.bots && this.bots.size) this.botTick(now);
       if (S.readUntil && now >= S.readUntil) { S.readUntil = null; const pa = S.afterRead; S.afterRead = null; if (pa && S.v === 'question') { if (pa.buzz) { S.buzz.open = true; S.buzz.t0 = Date.now(); } this.startTimer(pa.kind, pa.label, pa.sec); this.commit(); } }
-      if (S.timer && !S.timer.done && now >= S.timer.end) { S.timer.done = true; this.onTimerEnd(S.timer.kind); this.commit(); }
+      if (S.timer && !S.timer.done && !S.timer.hold && now >= S.timer.end) { S.timer.done = true; this.onTimerEnd(S.timer.kind); this.commit(); }
     }
     onTimerEnd(kind) {
       const S = this.S, auto = S.rules.auto;
@@ -3728,6 +3729,8 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
         return;
       }
       S.typed[id] = val; S.answers[id] = Object.assign(S.answers[id] || {}, val);
+      // ответ пришёл — ведущий решает, таймер ответа стоит
+      if (!S.rules.auto && !(Q.atype === 'select' && val.opt) && S.timer && S.timer.kind === 'answer' && !S.timer.hold) { if (!S.paused) S.timer.rem = Math.max(0, S.timer.end - Date.now()); S.timer.hold = true; S.timer.label = '⚖ Ведущий проверяет ответ ' + ((this.mem(id) || {}).name || ''); }
       if (S.rules.auto || (Q.atype === 'select' && val.opt)) this.judge(id, this.check(val));
       else this.commit();
     }
@@ -3828,7 +3831,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
           case 'skip': need(host); this.toBoard(); return;
           case 'playall': need(host); this.R().themes.forEach((T, ti) => T.qs.forEach((_, qi) => S.played[`${S.round}.${ti}.${qi}`] = 1)); this.toBoard(); return;
           case 'pause': need(host || owner); S.paused = !S.paused;
-            if (S.timer) { if (S.paused) S.timer.rem = Math.max(0, S.timer.end - Date.now()); else S.timer.end = Date.now() + S.timer.rem; }
+            if (S.timer && !S.timer.hold) { if (S.paused) S.timer.rem = Math.max(0, S.timer.end - Date.now()); else S.timer.end = Date.now() + S.timer.rem; }
             if (S.readUntil) { if (S.paused) S.readRem = Math.max(0, S.readUntil - Date.now()); else S.readUntil = Date.now() + S.readRem; }
             break;
           case 'undo': need(host); { const h = S.hist.pop(); if (h) { const m = this.mem(h.id); if (m) m.score -= h.d; if (h.mark && S.marks[h.id] === h.mark) delete S.marks[h.id]; } } break;
@@ -3902,7 +3905,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
         members: S.members.map(m => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, role: m.role, online: this.online(m), score: m.score })),
         chooser: S.chooser, rules: Object.assign({}, S.rules, { pwd: S.rules.pwd ? 1 : '' }), paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
         buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [] },
-        timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused, kind: S.timer.kind } : null,
+        timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused || S.timer.hold ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused || !!S.timer.hold, kind: S.timer.kind } : null,
         said: S.v === 'question' && S.answerer && S.typed[S.answerer] ? (() => { const a = S.typed[S.answerer]; return a.text || (a.opt ? 'вариант ' + a.opt : a.pt ? '📍 точка на картинке' : ''); })() : null, seqSkip: S.v === 'question' ? (S.seqSkip || 0) : 0, readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now(), tot: S.readTot || 0 } : null, readLeft: S.v === 'question' && S.readHold ? S.readHold : null,
         roundKeys: this.roundKeys().length, histN: S.hist.length, delN: (S.deleted || []).filter(x => +(x.q || x.t).split('.')[0] === S.round).length,
         appeal: S.appeal ? { id: S.appeal.id, voters: S.appeal.voters, n: Object.keys(S.appeal.votes).length, voted: Object.keys(S.appeal.votes) } : null,
@@ -4043,9 +4046,10 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       const P = this.P; if (!P) return;
       document.body.classList.toggle('is-host', this.isHost || this.isAdmin);
       G.setTimer(P.timer);
+      document.body.classList.toggle('paused', !!P.paused);
       let pz = $('#pause');
       if (P.paused && !pz) { pz = document.createElement('div'); pz.id = 'pause'; pz.className = 'pausebar'; pz.textContent = '⏸ Пауза'; $('#stagewrap').appendChild(pz); $$('#stage audio,#stage video').forEach(m => m.pause()); }
-      if (!P.paused && pz) { pz.remove(); $$('#stage audio[data-auto],#stage video[data-auto]').forEach(m => m.dataset.ok && !m.ended && !m.closest('.tw-hide') && m.currentTime > 0 && m.play().catch(() => {})); }
+      if (!P.paused && pz) { pz.remove(); $$('#stage audio[data-auto],#stage video[data-auto]').forEach(m => m.dataset.ok && !m.ended && !m.closest('.tw-hide') && (m.currentTime > 0 || m.dataset.want) && G.playEl(m)); }
       if (P.toast && P.toast.id !== this.toastId) { this.toastId = P.toast.id; G.toast(P.toast.text, 6000); }
       const meObj = this.me; const me = { id: this.cid, host: this.isHost, delMode: !!this.delMode && P.v === 'board' };
       const h = G.stageHTML(P, me), hk = h.replace(/ ld"/g, '"');
