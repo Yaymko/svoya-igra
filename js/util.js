@@ -126,4 +126,5 @@ const AVATARS = ['🦊', '🐼', '🐸', '🦁', '🐯', '🐨', '🐙', '🦄',
 const COLORS = ['#e74c3c', '#e67e22', '#f1c40f', '#2ecc71', '#1abc9c', '#3498db', '#9b59b6', '#e84393', '#95a5a6', '#00cec9'];
 const REACTIONS = ['😂', '🔥', '👏', '😮', '🤔', '😭', '💀', '❤️'];
 const VER = (document.querySelector('script[src*="util.js"]') || { src: '' }).src.split('v=')[1] || 'dev';
-Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal, fmtSize, AVATARS, COLORS, REACTIONS });
+const TEAMS = [{ i: '🔴', n: 'Красные', c: '#ff5a6a' }, { i: '🔵', n: 'Синие', c: '#3ba6ff' }, { i: '🟢', n: 'Зелёные', c: '#1fbf75' }, { i: '🟡', n: 'Жёлтые', c: '#ffc65c' }];
+Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal, fmtSize, AVATARS, COLORS, REACTIONS });

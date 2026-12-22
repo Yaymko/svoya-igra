@@ -388,6 +388,15 @@ html.tv .lobby{gap:10px}html.tv .lobby .logo img{max-height:24vh}html.tv .lobby 
 html.tv .seats .seat{padding:8px 14px}
 html.tv .lobby .logo img{max-height:18vh}html.tv .tvqr{padding:12px 22px;gap:22px}html.tv .tvqr .qr{width:150px;padding:6px}html.tv .tvqr .code.big{font-size:52px}
 @media (max-height:960px){html.tv .lobby .logo img{max-height:11vh}html.tv .lobby{gap:6px}}
+
+/* ===== команды ===== */
+#players .team{flex:none;display:flex;flex-direction:column;gap:6px;padding:6px 8px 8px;border-radius:22px;background:color-mix(in srgb,var(--tc) 12%,transparent);border:1px solid color-mix(in srgb,var(--tc) 45%,transparent)}
+#players .tname{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:700;font-size:13px;padding:0 6px;color:#fff}#players .tname b{font-size:18px;color:var(--tc)}
+#players .tmem{display:flex;gap:6px}
+.teampick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tstand{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-bottom:6px}
+.tst{display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 22px;border-radius:20px;min-width:170px;background:color-mix(in srgb,var(--tc) 16%,transparent);border:1px solid color-mix(in srgb,var(--tc) 55%,transparent)}
+.tst.win{transform:scale(1.08);box-shadow:0 0 40px -6px var(--tc)}.tst b{font-size:20px}.tst .sc{font-size:30px;font-weight:800;color:var(--tc)}.tst small{color:var(--dim);max-width:220px;text-align:center}
 </style>
 </head>
 <body>
@@ -2847,7 +2856,8 @@ const AVATARS = ['🦊', '🐼', '🐸', '🦁', '🐯', '🐨', '🐙', '🦄',
 const COLORS = ['#e74c3c', '#e67e22', '#f1c40f', '#2ecc71', '#1abc9c', '#3498db', '#9b59b6', '#e84393', '#95a5a6', '#00cec9'];
 const REACTIONS = ['😂', '🔥', '👏', '😮', '🤔', '😭', '💀', '❤️'];
 const VER = (document.querySelector('script[src*="util.js"]') || { src: '' }).src.split('v=')[1] || 'dev';
-Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal, fmtSize, AVATARS, COLORS, REACTIONS });
+const TEAMS = [{ i: '🔴', n: 'Красные', c: '#ff5a6a' }, { i: '🔵', n: 'Синие', c: '#3ba6ff' }, { i: '🟢', n: 'Зелёные', c: '#1fbf75' }, { i: '🟡', n: 'Жёлтые', c: '#ffc65c' }];
+Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal, fmtSize, AVATARS, COLORS, REACTIONS });
 </script>
 <script>'use strict';
 // Чтение пакетов SIGame (.siq = zip): форматы v4 и v5, поиск медиа в архиве.
@@ -3389,7 +3399,10 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
   }
   function standings(P) {
     const ps = P.members.filter(m => m.role === 'player').sort((a, b) => b.score - a.score);
-    return `<div class="podium">${ps.map((m, i) => `<div class="pl p${i}"><span class="place">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="av big" style="--c:${esc(m.color)}">${m.avatar}</span><b>${esc(m.name)}</b><span class="sc">${m.score}</span></div>`).join('')}</div>`;
+    let th = '';
+    if (P.rules && P.rules.teams) { const n = Math.min(4, Math.max(2, P.rules.teams)); const ts = G.TEAMS.slice(0, n).map((t, i) => ({ t, ms: ps.filter(m => (m.team || 0) === i) })).map(x => Object.assign(x, { s: x.ms.reduce((a, m) => a + m.score, 0) })).sort((a, b) => b.s - a.s);
+      th = `<div class="tstand">${ts.map((x, k) => `<div class="tst ${k === 0 ? 'win' : ''}" style="--tc:${x.t.c}"><span class="place">${['🥇', '🥈', '🥉'][k] || k + 1}</span><b>${x.t.i} ${x.t.n}</b><span class="sc">${x.s}</span><small>${x.ms.map(m => esc(m.name)).join(', ')}</small></div>`).join('')}</div>`; }
+    return th + `<div class="podium">${ps.map((m, i) => `<div class="pl p${i}"><span class="place">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="av big" style="--c:${esc(m.color)}">${m.avatar}</span><b>${esc(m.name)}</b><span class="sc">${m.score}</span></div>`).join('')}</div>`;
   }
   function statsTable(P) {
     if (!P.stats || !P.stats.length) return '';
@@ -3624,6 +3637,11 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
     c.fillStyle = '#9a9cc0'; c.font = `600 28px ${FONT}`; c.textAlign = 'right'; c.fillText(new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }), W - 70, 108); c.textAlign = 'left';
     c.fillStyle = '#eef0ff'; c.font = `800 54px ${FONT}`; c.fillText(fit(c, P.pkg && P.pkg.name || 'Итоги игры', W - 140), 70, 200);
     c.fillStyle = '#9a9cc0'; c.font = `600 26px ${FONT}`; c.fillText('ИТОГИ ИГРЫ', 70, 245);
+    if (P.rules && P.rules.teams && G.TEAMS) {
+      const n = Math.min(4, Math.max(2, P.rules.teams)), pl = P.members.filter(m => m.role === 'player');
+      const ts = G.TEAMS.slice(0, n).map((t, i) => ({ t, s: pl.filter(m => (m.team || 0) === i).reduce((a, m) => a + m.score, 0) })).sort((a, b) => b.s - a.s);
+      c.textAlign = 'right'; c.font = `800 30px ${FONT}`; c.fillStyle = ts[0].t.c; c.fillText(`Победа: ${ts[0].t.n} — ${ts[0].s}`, W - 70, 245); c.textAlign = 'left';
+    }
     // подиум
     const ps = P.members.filter(m => m.role === 'player').sort((a, b) => b.score - a.score);
     const slots = [[1, 390, 300, '#ffc65c'], [0, 70, 240, '#c9d2e8'], [2, 710, 200, '#e0a36b']]; // [место, x, высота, цвет]
@@ -3751,7 +3769,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
 // Движок игры. Живёт в браузере того, кто открыл пакет («сервер» комнаты).
 // Все участники (и сам создатель) общаются с ним сообщениями; движок рассылает каждому состояние.
 (function () {
-  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, pickShow: 2, finalEveryone: true, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, finalAll: false, botSkill: 50, pwd: '', partialImg: false, partialT: 3, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
+  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, pickShow: 2, finalEveryone: true, teams: 0, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, finalAll: false, botSkill: 50, pwd: '', partialImg: false, partialT: 3, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
   const LABELS = { secret: '🐱 Кот в мешке', stake: '💰 Аукцион', noRisk: '🎁 Вопрос без риска', forAll: '👥 Вопрос для всех', stakeAll: '🎲 Ставки для всех', final: '🏁 Финал' };
   const SPECIAL = ['secret', 'stake', 'noRisk', 'forAll', 'stakeAll'];
 
@@ -4140,9 +4158,13 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       return this.durs[key];
     }
     openBuzz() { const S = this.S; S.readUntil = null; S.afterRead = null; S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer('think', 'На раздумье', S.rules.think); this.commit(); }
+    // командный режим: если кто-то из команды ответил неверно, команда больше не жмёт на этот вопрос
+    teamOut(id) { const S = this.S; if (!S.rules.teams) return false; const m = this.mem(id); if (!m) return false; const t = m.team || 0; return S.buzz.wrong.some(w => { const x = this.mem(w); return x && x.id !== id && (x.team || 0) === t; }); }
+    autoTeams() { const S = this.S, n = Math.max(2, +S.rules.teams || 2); const ps = this.players().slice().sort(() => Math.random() - .5); ps.forEach((p, i) => { p.team = i % n; }); }
     buzz(id) {
       const S = this.S, m = this.mem(id);
       if (!m || m.role !== 'player' || S.v !== 'question' || S.mode !== 'simple' || !S.buzz.open || S.buzz.wrong.includes(id) || (S.buzz.pass || []).includes(id) || S.buzz.order.includes(id)) return;
+      if (this.teamOut(id)) return;
       S.buzz.order.push(id);
       if (S.buzz.order.length === 1) { m.st.first++; m.st.rt += Date.now() - S.buzz.t0; m.st.rn++; }
       const win = +S.rules.buzzWin || 0;
@@ -4220,7 +4242,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
         if (ok) { S.chooser = id; this.reveal(true); return; }
         if (S.mode === 'simple') {
           S.buzz.wrong.push(id); { const to = S.typed[id]; if (to && to.opt) (S.buzz.badOpts = S.buzz.badOpts || []).push(to.opt); } S.buzz.order = []; S.answerer = null; if (S.readHold) { S.readUntil = Date.now() + S.readHold; S.readHold = 0; }
-          const rest = this.players().filter(p => this.online(p) && !S.buzz.wrong.includes(p.id) && !(S.buzz.pass || []).includes(p.id));
+          const rest = this.players().filter(p => this.online(p) && !S.buzz.wrong.includes(p.id) && !(S.buzz.pass || []).includes(p.id) && !this.teamOut(p.id));
           if (!rest.length) { this.reveal(true); return; }
           S.buzz.open = true; S.buzz.t0 = Date.now(); if (S.buzz.left != null) { const sec = Math.max(3, S.buzz.left / 1000); this.startTimer('think', 'На раздумье', sec); } else if (!S.readUntil) this.startTimer('think', 'На раздумье', S.rules.think); else S.timer = null;
         } else { this.reveal(true); return; }
@@ -4306,6 +4328,8 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
             if (d.role === 'showman') { S.members.forEach(x => { if (x.role === 'showman') x.role = 'player'; }); m.role = 'showman'; S.rules.auto = false; this.sys(`🎤 Ведущий теперь — ${m.name}`); }
             else if (['player', 'spectator'].includes(d.role)) m.role = d.role; } break;
           case 'addbot': need(host || owner); this.addBot(); return;
+          case 'team': need(host || owner); { const m = this.mem(d.id); if (m) { m.team = Math.max(0, Math.min(3, +d.team || 0)); this.commit(); } } return;
+          case 'autoteams': need(host || owner); if (!S.rules.teams) S.rules.teams = 2; this.autoTeams(); this.sys('🎲 Игроки разбиты на команды'); this.commit(); return;
           case 'kick': need(host || owner); if (this.bots) this.bots.delete(d.id); { const m = this.mem(d.id); if (m && d.id !== this.owner) { S.members = S.members.filter(x => x.id !== d.id); const l = this.links.get(d.id); if (l) { l.send({ k: 'kick' }); setTimeout(() => l.close(true), 300); this.links.delete(d.id); } this.sys(`${m.name} удалён из игры`); } } break;
           case 'msg': need(host || owner); if (d.text) this.say('📢 ' + String(d.text).slice(0, 200)); break;
           case 'rules': need(host || owner); for (const k of Object.keys(DEF_RULES)) if (k in d.rules) { const v = d.rules[k]; S.rules[k] = typeof DEF_RULES[k] === 'boolean' ? !!v : typeof DEF_RULES[k] === 'string' ? String(v || '').trim().slice(0, 40) : Math.max(0, +v || 0); }
@@ -4361,7 +4385,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
         v: S.v, code: this.code, owner: this.owner, pkg: { name: this.pkg.name, authors: this.pkg.authors }, logo: this.pkg.logo && this.pkg.logo.key ? { type: 'image', key: this.pkg.logo.key } : null,
         round: R ? { i: S.round, n: this.pkg.rounds.length, name: R.name, final: R.final, themes: R.themes.map(t => t.name) } : null,
         rounds: this.pkg.rounds.map(r => r.name),
-        members: S.members.map(m => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, role: m.role, online: this.online(m), score: m.score })),
+        members: S.members.map(m => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, role: m.role, online: this.online(m), score: m.score, team: S.rules.teams ? (m.team || 0) : null })),
         picking: S.v === 'board' ? S.picking || null : null, chooser: S.chooser, rules: Object.assign({}, S.rules, { pwd: S.rules.pwd ? 1 : '' }), paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
         buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [], badOpts: S.buzz.badOpts || [] },
         timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused || S.timer.hold ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused || !!S.timer.hold, kind: S.timer.kind } : null,
@@ -4610,14 +4634,22 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       const show = P.members.filter(m => m.role !== 'spectator');
       const specs = P.members.filter(m => m.role === 'spectator');
       const first = P.v === 'question' ? P.answerer : null;
-      const h = show.map(m => {
+      const card = m => {
         const cls = [m.role === 'showman' ? 'sm' : '', m.id === P.chooser && m.role === 'player' ? 'ch' : '', m.id === first ? 'bz' : '', m.online ? '' : 'off', P.marks[m.id] || '', m.id === this.cid ? 'me' : ''].join(' ');
         const badge = m.role === 'showman' ? '🎤' : (P.v === 'question' && P.textMode && P.answered && P.answered.includes(m.id) ? '✍️' : P.v === 'stakes' && P.staked && P.staked.includes(m.id) ? '💰' : m.id === P.chooser ? '👑' : '');
         return `<div class="pc ${cls}" data-pid="${esc(m.id)}" style="--c:${esc(m.color)}"><span class="av">${m.avatar}</span><div class="pn"><b>${esc(m.name)}</b>${m.role === 'showman' ? '<small>ведущий</small>' : `<span class="sc">${m.score}</span>`}</div>${badge ? `<i class="bd">${badge}</i>` : ''}</div>`;
-      }).join('') + (specs.length ? `<div class="specs" title="${esc(specs.map(s => s.name).join(', '))}">👀 ${specs.length}</div>` : '');
+      };
+      const spec = specs.length ? `<div class="specs" title="${esc(specs.map(s => s.name).join(', '))}">👀 ${specs.length}</div>` : '';
+      let h = show.map(card).join('') + spec;
+      if (P.rules && P.rules.teams) {
+        // командный режим: игроки сгруппированы, у каждой команды общий счёт
+        const n = Math.min(4, Math.max(2, P.rules.teams));
+        h = show.filter(m => m.role !== 'player').map(card).join('') + G.TEAMS.slice(0, n).map((t, i) => { const ms = show.filter(m => m.role === 'player' && (m.team || 0) === i); return `<div class="team" style="--tc:${t.c}"><div class="tname">${t.i} ${t.n}<b>${ms.reduce((a, m) => a + m.score, 0)}</b></div><div class="tmem">${ms.map(card).join('') || '<span class="dim small">пусто</span>'}</div></div>`; }).join('') + spec;
+      }
       if (h !== this.lastPlayers) { this.lastPlayers = h; $('#players').innerHTML = h; }
     }
 
+    teamOut() { const P = this.P; if (!P || !P.rules.teams) return false; const me = P.members.find(m => m.id === this.cid); if (!me) return false; return P.buzz.wrong.some(w => { const x = P.members.find(m => m.id === w); return x && (x.team || 0) === (me.team || 0); }); }
     // ---------- панель действий игрока ----------
     actionsHTML() {
       const P = this.P, me = this.me; if (!me) return '';
@@ -4635,6 +4667,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       else if (P.v === 'question' && P.mode === 'simple') {
         if (P.answerer === id) main = P.rules.auto ? ansInput() : `<span class="st">🔔 Ваш ответ! Говорите голосом или напишите:</span>${ansInput()}`;
         else if (P.buzz.wrong.includes(id)) main = '<span class="st">Вы уже отвечали на этот вопрос</span>';
+        else if (this.teamOut()) main = '<span class="st">Ваша команда уже ответила неверно — ждём других</span>';
         else if (P.answerer) main = `<span class="st">Отвечает ${esc(G.nameOf(P, P.answerer))}…</span>`;
         else if ((P.buzz.pass || []).includes(id)) main = '<span class="st">🙅 Вы спасовали — ждём остальных</span>';
         else main = `<button class="buzz ${P.buzz.open ? '' : 'closed'}" id="buzz">🔔 ОТВЕТИТЬ</button><button class="sec pass" data-act="pass" title="Не знаю — пропустить">🙅 Пас</button><span class="st small">${P.buzz.open ? 'или клавиша ' + esc(keyName(LS.get('si-buzzkey', 'Space'))) : 'ждите — раньше времени будет фальстарт'}</span>`;
@@ -4689,7 +4722,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
     }
     doBuzz() {
       const P = this.P, me = this.me; if (!P || !me || me.role !== 'player' || P.v !== 'question' || P.mode !== 'simple' || P.paused || P.answerer) return;
-      if (Date.now() < this.falseUntil || P.buzz.wrong.includes(this.cid)) return;
+      if (Date.now() < this.falseUntil || P.buzz.wrong.includes(this.cid) || this.teamOut()) return;
       if (!P.buzz.open) { const bt = P.rules.blockT != null ? +P.rules.blockT : 1; this.falseUntil = Date.now() + bt * 1000; G.toast(`⛔ Фальстарт! Кнопка ещё закрыта${bt ? ' — блок на ' + bt + ' с' : ''}`, 1800); const b = $('#buzz'); if (b) { b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 500); } return; }
       this.send({ k: 'buzz' }); SND.buzz();
     }
@@ -4734,7 +4767,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       if (host) h += `<div class="note">⌨ Стрелка → — дальше: вопрос → ответ → табло</div>`;
       h += `<div class="btns">${B('pause', P.paused ? '▶ Продолжить' : '⏸ Пауза', P.paused ? 'warn' : 'sec')}${host ? B('undo', '↩ Отменить начисление', 'sec', P.histN ? '' : 'disabled') : ''}${B('msg', '📢 Всем')}${host ? B('replay', '🔁 Медиа') : ''}</div>`;
       if (host || R.auto) h += `<div class="row">Раунд: <select data-c="round">${P.rounds.map((r, i) => `<option value="${i}" ${P.round && i === P.round.i && v !== 'lobby' ? 'selected' : ''}>${i + 1}. ${esc(r)}</option>`).join('')}</select></div>`;
-      if (v === 'lobby') h += `<div class="btns">${B('start', '▶ Начать игру', 'ok big', players.length || !R.auto ? '' : 'disabled')}${B('addbot', '🤖 Добавить бота')}</div><div class="note">${players.length ? 'Игроков: ' + players.length : R.auto ? 'Ждём хотя бы одного игрока (или добавьте ботов)' : 'Можно начать и без игроков — прогнать пакет самому, или добавить ботов'}. Режим: ${R.auto ? '🤖 автоведущий (ответы проверяет компьютер)' : '🎤 живой ведущий'}. Поменять — в «Настройках» ниже.</div>`;
+      if (v === 'lobby') h += `<div class="btns">${B('start', '▶ Начать игру', 'ok big', players.length || !R.auto ? '' : 'disabled')}${B('addbot', '🤖 Добавить бота')}${B('autoteams', R.teams ? '🎲 Перемешать команды' : '👥 Играть командами')}</div><div class="note">${players.length ? 'Игроков: ' + players.length : R.auto ? 'Ждём хотя бы одного игрока (или добавьте ботов)' : 'Можно начать и без игроков — прогнать пакет самому, или добавить ботов'}. Режим: ${R.auto ? '🤖 автоведущий (ответы проверяет компьютер)' : '🎤 живой ведущий'}. Поменять — в «Настройках» ниже.</div>`;
       if (v === 'roundIntro') h += `<div class="btns">${B('board', 'К табло ▶', 'ok')}</div>`;
       if (v === 'roundEnd') h += `<div class="btns">${B('next', 'Следующий раунд ▶', 'ok')}</div>`;
       if (v === 'board') h += `<div class="row">Выбирает: <select data-c="chooser">${players.map(m => `<option value="${esc(m.id)}" ${m.id === P.chooser ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div><div class="note">Вопрос выбирает игрок с 👑 у себя, или кликните по табло сами.</div><div class="btns">${B('delmode', this.delMode ? '✂ Готово' : '✂ Удалить темы/вопросы', this.delMode ? 'warn' : 'sec')}${P.delN ? B('undel', '↩ Вернуть удалённое') : ''}${B('playall', '⏭ Закрыть раунд')}${B('results', '🏆 Итоги')}</div>`;
@@ -4768,7 +4801,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       const num = (k, l) => `<div class="prow"><span class="n">${l}</span><input type="number" min="0" data-c="rule" data-k="${k}" value="${R[k]}"></div>`;
       const chk = (k, l) => `<label class="prow chk"><input type="checkbox" data-c="rule" data-k="${k}" ${R[k] ? 'checked' : ''}><span class="n">${l}</span></label>`;
       h += `<details data-k="rules"><summary>⚙ Настройки игры</summary>${chk('auto', '🤖 Автоведущий (компьютер проверяет ответы)')}${chk('manualBuzz', 'Кнопку открывает ведущий')}${chk('penalty', 'Штраф за неверный ответ')}${chk('appeal', 'Апелляции (при автоведущем)')}${chk('autoNext', 'После ответа само переходить к табло')}${chk('judgeDlg', 'Окно оценки ответа для ведущего')}${chk('falseStart', 'Фальстарты (кнопка открывается после чтения вопроса)')}${chk('penaltyAll', 'Штраф в вопросе для всех')}${chk('finalEveryone', 'Финал: играют все, даже с 0 и минусом (у них ставка 1)')}${chk('finalAll', 'Финал: играть все темы (без удаления)')}${chk('partialImg', 'Картинки в вопросах проявляются сверху вниз')}${chk('hideImg', 'Прятать картинку, пока игрок отвечает')}
-        ${num('speed', 'Скорость текста, букв/с (0 — сразу)')}${num('think', 'На раздумье, с')}${num('answer', 'На ответ после кнопки, с')}${num('text', 'На письменный ответ, с')}${num('stakeT', 'На ставку, с')}${num('bidT', 'На ход в аукционе, с')}${num('pickT', 'На выбор вопроса (авто), с')}${num('removeT', 'На удаление темы (авто), с')}${num('showT', 'Показ ответа игрокам при автоведущем, с')}${num('pickShow', 'Подсветка выбранного вопроса перед показом, с (0 — сразу)')}${num('nextT', 'Показ ответа игрокам перед табло, с')}${num('partialT', 'Проявление картинки, с')}${num('blockT', 'Блок за фальстарт, с')}${num('buzzWin', 'Окно одновременного нажатия, мс (0 — кто первый)')}${num('roundMin', 'Время раунда, мин (0 — без лимита)')}<div class="prow"><span class="n">🔒 Пароль комнаты (пусто — без пароля)</span><input type="text" data-c="rule" data-k="pwd" value="${esc((this.X || {}).pwd || '')}" maxlength="40" autocomplete="off"></div>${num('botSkill', 'Боты отвечают верно, %')}${num('maxPlayers', 'Максимум игроков')}
+        ${num('speed', 'Скорость текста, букв/с (0 — сразу)')}${num('think', 'На раздумье, с')}${num('answer', 'На ответ после кнопки, с')}${num('text', 'На письменный ответ, с')}${num('stakeT', 'На ставку, с')}${num('bidT', 'На ход в аукционе, с')}${num('pickT', 'На выбор вопроса (авто), с')}${num('removeT', 'На удаление темы (авто), с')}${num('showT', 'Показ ответа игрокам при автоведущем, с')}${num('pickShow', 'Подсветка выбранного вопроса перед показом, с (0 — сразу)')}${num('teams', '👥 Команды: сколько команд (0 — каждый сам за себя, 2–4)')}${num('nextT', 'Показ ответа игрокам перед табло, с')}${num('partialT', 'Проявление картинки, с')}${num('blockT', 'Блок за фальстарт, с')}${num('buzzWin', 'Окно одновременного нажатия, мс (0 — кто первый)')}${num('roundMin', 'Время раунда, мин (0 — без лимита)')}<div class="prow"><span class="n">🔒 Пароль комнаты (пусто — без пароля)</span><input type="text" data-c="rule" data-k="pwd" value="${esc((this.X || {}).pwd || '')}" maxlength="40" autocomplete="off"></div>${num('botSkill', 'Боты отвечают верно, %')}${num('maxPlayers', 'Максимум игроков')}
         <div class="note">0 секунд — без таймера.</div></details>`;
       if (host && X.hist && X.hist.length) h += `<details data-k="hist"><summary>История начислений</summary>${X.hist.slice().reverse().map(x => `<div class="note">${esc(G.nameOf(P, x.id))}: ${x.d > 0 ? '+' : ''}${x.d} (${esc(x.why)})</div>`).join('')}</details>`;
       return h;
@@ -4806,6 +4839,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       const P = this.P, m = P.members.find(x => x.id === pid); if (!m) return;
       const mm = G.modal(`<h3>${m.avatar} ${esc(m.name)}</h3><div class="btns col">
         ${this.isHost ? `<button class="sec" data-pm="give">± Начислить / снять очки</button><button class="sec" data-pm="chooser">👑 Сделать выбирающим</button>` : ''}
+        ${this.isHost && P.rules.teams && m.role === 'player' ? `<div class="teampick">${G.TEAMS.slice(0, Math.min(4, Math.max(2, P.rules.teams))).map((t, i) => `<button class="${m.team === i ? 'ok' : 'sec'}" data-pm="team" data-tm="${i}">${t.i} ${t.n}</button>`).join('')}</div>` : ''}
         <button class="sec" data-pm="rename">✎ Переименовать</button>
         ${m.role !== 'showman' ? '<button class="sec" data-pm="showman">🎤 Сделать ведущим</button>' : ''}
         ${m.role === 'player' ? '<button class="sec" data-pm="spectator">👀 В зрители</button>' : '<button class="sec" data-pm="player">🎮 В игроки</button>'}
@@ -4813,6 +4847,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
         const b = e.target.closest('[data-pm]'); if (!b) return; const a = b.dataset.pm, H = o => this.send(Object.assign({ k: 'host' }, o));
         if (a === 'give') { const v = Math.round(+prompt('Сколько начислить? (минус — снять)', '100')); if (v) H({ a: 'give', id: pid, v }); }
         else if (a === 'chooser') H({ a: 'chooser', id: pid });
+        else if (a === 'team') H({ a: 'team', id: pid, team: +b.dataset.tm });
         else if (a === 'rename') { const n = prompt('Новое имя:', m.name); if (n) H({ a: 'rename', id: pid, name: n }); }
         else if (['showman', 'spectator', 'player'].includes(a)) H({ a: 'role', id: pid, role: a });
         else if (a === 'kick') { if (confirm('Удалить ' + m.name + '?')) H({ a: 'kick', id: pid }); }

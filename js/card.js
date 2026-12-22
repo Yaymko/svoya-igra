@@ -35,6 +35,11 @@
     c.fillStyle = '#9a9cc0'; c.font = `600 28px ${FONT}`; c.textAlign = 'right'; c.fillText(new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }), W - 70, 108); c.textAlign = 'left';
     c.fillStyle = '#eef0ff'; c.font = `800 54px ${FONT}`; c.fillText(fit(c, P.pkg && P.pkg.name || 'Итоги игры', W - 140), 70, 200);
     c.fillStyle = '#9a9cc0'; c.font = `600 26px ${FONT}`; c.fillText('ИТОГИ ИГРЫ', 70, 245);
+    if (P.rules && P.rules.teams && G.TEAMS) {
+      const n = Math.min(4, Math.max(2, P.rules.teams)), pl = P.members.filter(m => m.role === 'player');
+      const ts = G.TEAMS.slice(0, n).map((t, i) => ({ t, s: pl.filter(m => (m.team || 0) === i).reduce((a, m) => a + m.score, 0) })).sort((a, b) => b.s - a.s);
+      c.textAlign = 'right'; c.font = `800 30px ${FONT}`; c.fillStyle = ts[0].t.c; c.fillText(`Победа: ${ts[0].t.n} — ${ts[0].s}`, W - 70, 245); c.textAlign = 'left';
+    }
     // подиум
     const ps = P.members.filter(m => m.role === 'player').sort((a, b) => b.score - a.score);
     const slots = [[1, 390, 300, '#ffc65c'], [0, 70, 240, '#c9d2e8'], [2, 710, 200, '#e0a36b']]; // [место, x, высота, цвет]

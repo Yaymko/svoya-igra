@@ -2,7 +2,7 @@
 // Движок игры. Живёт в браузере того, кто открыл пакет («сервер» комнаты).
 // Все участники (и сам создатель) общаются с ним сообщениями; движок рассылает каждому состояние.
 (function () {
-  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, pickShow: 2, finalEveryone: true, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, finalAll: false, botSkill: 50, pwd: '', partialImg: false, partialT: 3, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
+  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, pickShow: 2, finalEveryone: true, teams: 0, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, finalAll: false, botSkill: 50, pwd: '', partialImg: false, partialT: 3, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
   const LABELS = { secret: '🐱 Кот в мешке', stake: '💰 Аукцион', noRisk: '🎁 Вопрос без риска', forAll: '👥 Вопрос для всех', stakeAll: '🎲 Ставки для всех', final: '🏁 Финал' };
   const SPECIAL = ['secret', 'stake', 'noRisk', 'forAll', 'stakeAll'];
 
@@ -391,9 +391,13 @@
       return this.durs[key];
     }
     openBuzz() { const S = this.S; S.readUntil = null; S.afterRead = null; S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer('think', 'На раздумье', S.rules.think); this.commit(); }
+    // командный режим: если кто-то из команды ответил неверно, команда больше не жмёт на этот вопрос
+    teamOut(id) { const S = this.S; if (!S.rules.teams) return false; const m = this.mem(id); if (!m) return false; const t = m.team || 0; return S.buzz.wrong.some(w => { const x = this.mem(w); return x && x.id !== id && (x.team || 0) === t; }); }
+    autoTeams() { const S = this.S, n = Math.max(2, +S.rules.teams || 2); const ps = this.players().slice().sort(() => Math.random() - .5); ps.forEach((p, i) => { p.team = i % n; }); }
     buzz(id) {
       const S = this.S, m = this.mem(id);
       if (!m || m.role !== 'player' || S.v !== 'question' || S.mode !== 'simple' || !S.buzz.open || S.buzz.wrong.includes(id) || (S.buzz.pass || []).includes(id) || S.buzz.order.includes(id)) return;
+      if (this.teamOut(id)) return;
       S.buzz.order.push(id);
       if (S.buzz.order.length === 1) { m.st.first++; m.st.rt += Date.now() - S.buzz.t0; m.st.rn++; }
       const win = +S.rules.buzzWin || 0;
@@ -471,7 +475,7 @@
         if (ok) { S.chooser = id; this.reveal(true); return; }
         if (S.mode === 'simple') {
           S.buzz.wrong.push(id); { const to = S.typed[id]; if (to && to.opt) (S.buzz.badOpts = S.buzz.badOpts || []).push(to.opt); } S.buzz.order = []; S.answerer = null; if (S.readHold) { S.readUntil = Date.now() + S.readHold; S.readHold = 0; }
-          const rest = this.players().filter(p => this.online(p) && !S.buzz.wrong.includes(p.id) && !(S.buzz.pass || []).includes(p.id));
+          const rest = this.players().filter(p => this.online(p) && !S.buzz.wrong.includes(p.id) && !(S.buzz.pass || []).includes(p.id) && !this.teamOut(p.id));
           if (!rest.length) { this.reveal(true); return; }
           S.buzz.open = true; S.buzz.t0 = Date.now(); if (S.buzz.left != null) { const sec = Math.max(3, S.buzz.left / 1000); this.startTimer('think', 'На раздумье', sec); } else if (!S.readUntil) this.startTimer('think', 'На раздумье', S.rules.think); else S.timer = null;
         } else { this.reveal(true); return; }
@@ -557,6 +561,8 @@
             if (d.role === 'showman') { S.members.forEach(x => { if (x.role === 'showman') x.role = 'player'; }); m.role = 'showman'; S.rules.auto = false; this.sys(`🎤 Ведущий теперь — ${m.name}`); }
             else if (['player', 'spectator'].includes(d.role)) m.role = d.role; } break;
           case 'addbot': need(host || owner); this.addBot(); return;
+          case 'team': need(host || owner); { const m = this.mem(d.id); if (m) { m.team = Math.max(0, Math.min(3, +d.team || 0)); this.commit(); } } return;
+          case 'autoteams': need(host || owner); if (!S.rules.teams) S.rules.teams = 2; this.autoTeams(); this.sys('🎲 Игроки разбиты на команды'); this.commit(); return;
           case 'kick': need(host || owner); if (this.bots) this.bots.delete(d.id); { const m = this.mem(d.id); if (m && d.id !== this.owner) { S.members = S.members.filter(x => x.id !== d.id); const l = this.links.get(d.id); if (l) { l.send({ k: 'kick' }); setTimeout(() => l.close(true), 300); this.links.delete(d.id); } this.sys(`${m.name} удалён из игры`); } } break;
           case 'msg': need(host || owner); if (d.text) this.say('📢 ' + String(d.text).slice(0, 200)); break;
           case 'rules': need(host || owner); for (const k of Object.keys(DEF_RULES)) if (k in d.rules) { const v = d.rules[k]; S.rules[k] = typeof DEF_RULES[k] === 'boolean' ? !!v : typeof DEF_RULES[k] === 'string' ? String(v || '').trim().slice(0, 40) : Math.max(0, +v || 0); }
@@ -612,7 +618,7 @@
         v: S.v, code: this.code, owner: this.owner, pkg: { name: this.pkg.name, authors: this.pkg.authors }, logo: this.pkg.logo && this.pkg.logo.key ? { type: 'image', key: this.pkg.logo.key } : null,
         round: R ? { i: S.round, n: this.pkg.rounds.length, name: R.name, final: R.final, themes: R.themes.map(t => t.name) } : null,
         rounds: this.pkg.rounds.map(r => r.name),
-        members: S.members.map(m => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, role: m.role, online: this.online(m), score: m.score })),
+        members: S.members.map(m => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, role: m.role, online: this.online(m), score: m.score, team: S.rules.teams ? (m.team || 0) : null })),
         picking: S.v === 'board' ? S.picking || null : null, chooser: S.chooser, rules: Object.assign({}, S.rules, { pwd: S.rules.pwd ? 1 : '' }), paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
         buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [], badOpts: S.buzz.badOpts || [] },
         timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused || S.timer.hold ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused || !!S.timer.hold, kind: S.timer.kind } : null,

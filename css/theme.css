@@ -197,3 +197,12 @@ html.tv .lobby{gap:10px}html.tv .lobby .logo img{max-height:24vh}html.tv .lobby 
 html.tv .seats .seat{padding:8px 14px}
 html.tv .lobby .logo img{max-height:18vh}html.tv .tvqr{padding:12px 22px;gap:22px}html.tv .tvqr .qr{width:150px;padding:6px}html.tv .tvqr .code.big{font-size:52px}
 @media (max-height:960px){html.tv .lobby .logo img{max-height:11vh}html.tv .lobby{gap:6px}}
+
+/* ===== команды ===== */
+#players .team{flex:none;display:flex;flex-direction:column;gap:6px;padding:6px 8px 8px;border-radius:22px;background:color-mix(in srgb,var(--tc) 12%,transparent);border:1px solid color-mix(in srgb,var(--tc) 45%,transparent)}
+#players .tname{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:700;font-size:13px;padding:0 6px;color:#fff}#players .tname b{font-size:18px;color:var(--tc)}
+#players .tmem{display:flex;gap:6px}
+.teampick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tstand{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-bottom:6px}
+.tst{display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 22px;border-radius:20px;min-width:170px;background:color-mix(in srgb,var(--tc) 16%,transparent);border:1px solid color-mix(in srgb,var(--tc) 55%,transparent)}
+.tst.win{transform:scale(1.08);box-shadow:0 0 40px -6px var(--tc)}.tst b{font-size:20px}.tst .sc{font-size:30px;font-weight:800;color:var(--tc)}.tst small{color:var(--dim);max-width:220px;text-align:center}

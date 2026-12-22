@@ -139,7 +139,10 @@
   }
   function standings(P) {
     const ps = P.members.filter(m => m.role === 'player').sort((a, b) => b.score - a.score);
-    return `<div class="podium">${ps.map((m, i) => `<div class="pl p${i}"><span class="place">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="av big" style="--c:${esc(m.color)}">${m.avatar}</span><b>${esc(m.name)}</b><span class="sc">${m.score}</span></div>`).join('')}</div>`;
+    let th = '';
+    if (P.rules && P.rules.teams) { const n = Math.min(4, Math.max(2, P.rules.teams)); const ts = G.TEAMS.slice(0, n).map((t, i) => ({ t, ms: ps.filter(m => (m.team || 0) === i) })).map(x => Object.assign(x, { s: x.ms.reduce((a, m) => a + m.score, 0) })).sort((a, b) => b.s - a.s);
+      th = `<div class="tstand">${ts.map((x, k) => `<div class="tst ${k === 0 ? 'win' : ''}" style="--tc:${x.t.c}"><span class="place">${['🥇', '🥈', '🥉'][k] || k + 1}</span><b>${x.t.i} ${x.t.n}</b><span class="sc">${x.s}</span><small>${x.ms.map(m => esc(m.name)).join(', ')}</small></div>`).join('')}</div>`; }
+    return th + `<div class="podium">${ps.map((m, i) => `<div class="pl p${i}"><span class="place">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="av big" style="--c:${esc(m.color)}">${m.avatar}</span><b>${esc(m.name)}</b><span class="sc">${m.score}</span></div>`).join('')}</div>`;
   }
   function statsTable(P) {
     if (!P.stats || !P.stats.length) return '';
