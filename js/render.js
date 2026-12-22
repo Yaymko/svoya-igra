@@ -152,9 +152,9 @@
   // ---------- печатная машинка ----------
   // Показ вопроса по времени: текст по буквам, картинки и звук по очереди (как в .siq).
   // el — сколько мс вопроса уже прошло (по часам ведущего), поэтому после перерисовки состояние то же.
-  let TW = null, TWP = false, TWPAt = 0, TWshift = null;
+  let TW = null, TWP = false, TWPAt = 0, TWshift = null, TWSKIP = 0;
   function typewrite(root, speed, key, el) {
-    clearInterval(TW); TW = null;
+    clearInterval(TW); TW = null; TWSKIP = 0;
     const items = [...root.children].filter(e => !e.classList.contains('head'));
     const texts = new Map(); items.forEach(e => { if (e.classList.contains('qtext')) { const full = e.textContent; e.textContent = ''; const sp = []; for (const ch of full) { const s = document.createElement('span'); s.className = 'tc'; s.textContent = ch; e.appendChild(s); sp.push(s); } texts.set(e, sp); } });
     if (!texts.size && !root.querySelector('[data-hold],[data-waitend]')) return;
@@ -167,6 +167,14 @@
       const now = Date.now();
       while (i < items.length) {
         const e = items[i];
+        if (TWSKIP > 0) {
+          // ведущий нажал → : текущий шаг (текст / кадр / трек) заканчивается сразу
+          TWSKIP--; e.classList.remove('tw-hide');
+          if (texts.has(e)) { texts.get(e).forEach(s => s.classList.add('on')); cur = now; i++; continue; }
+          if (e.dataset.hold) { delete e.dataset.pend; cur = now - (+e.dataset.hold + (+root.dataset.pimg || 0)); }
+          else if (e.dataset.waitend) { e.dataset.done = 1; cur = now; }
+          else { i++; continue; }
+        }
         if (e.classList.contains('tw-hide')) {
           e.classList.remove('tw-hide');
           if (!texts.has(e) && !e.dataset.waitend && live) e.querySelectorAll('audio[data-auto],video[data-auto]').forEach(m => m.dataset.ok && playEl(m));
@@ -245,5 +253,5 @@
   }
   function qrSVG(text) { try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (e) { return ''; } }
 
-  Object.assign(G, { revealImgs, seqHold, setMedia, fillMedia, replayMedia, itemHTML, stageHTML, typewrite, stopTypewriter, pauseTypewriter, setTimer, flyEmoji, qrSVG, playEl, avHTML: av, nameOf: nm });
+  Object.assign(G, { twSkip: () => { TWSKIP++; }, mediaGroups, revealImgs, seqHold, setMedia, fillMedia, replayMedia, itemHTML, stageHTML, typewrite, stopTypewriter, pauseTypewriter, setTimer, flyEmoji, qrSVG, playEl, avHTML: av, nameOf: nm });
 })();

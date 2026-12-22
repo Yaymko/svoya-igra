@@ -112,10 +112,11 @@
         const twKey = P.v === 'question' && P.head ? P.head.theme + '|' + P.head.price + '|' + (P.round && P.round.i) : null;
         if (P.v === 'question' && (P.read || P.readLeft != null)) { const left = P.read ? (P.paused ? P.read.rem : P.read.rem - (Date.now() - (this.Pat || Date.now()))) : P.readLeft, tot = P.read ? P.read.tot : (this.readTot || left); this.readTot = tot; G.typewrite(st, P.rules.speed, twKey, Math.max(0, tot - left)); }
         else if (P.v === 'question' && st.querySelector('[data-hold],[data-waitend]')) G.typewrite(st, 0, twKey, 1e9);
-        this.twKey = twKey;
+        this.twKey = twKey; this.seqSkipSeen = P.seqSkip || 0;
         G.revealImgs(st);
         G.fillMedia();
       }
+      if (P.v === 'question' && (P.seqSkip || 0) > (this.seqSkipSeen || 0)) { for (let k = this.seqSkipSeen || 0; k < P.seqSkip; k++) G.twSkip(); this.seqSkipSeen = P.seqSkip; }
       G.pauseTypewriter(P.v === 'question' && (!!P.paused || (P.mode === 'simple' && !!P.answerer)));
       this.drawSline(); this.drawPlayers(); this.drawActions(); this.drawTop(); this.drawHostPoints(); this.drawJudge();
       $('#stage').classList.toggle('hideimg', !!(P.rules.hideImg && P.v === 'question' && P.answerer && P.mode === 'simple'));

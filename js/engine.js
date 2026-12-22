@@ -303,7 +303,15 @@
       S.readTot = ms;
       // аудио/видео, которые в пакете проигрываются до конца (waitForFinish) — таймер стартует только после них
       const waitMedia = Q.items.filter(i => ['audio', 'video'].includes(i.type) && i.key && i.wf !== false);
-      if (waitMedia.length) { const cur = S.cur; Promise.all(waitMedia.map(i => i.dur ? Promise.resolve(i.dur) : this.mediaMs(i.key))).then(ds => { const add = ds.reduce((a, b) => a + b, 0); if (S.cur !== cur || S.v !== 'question' || !add) return; S.readTot += add; if (S.readUntil) S.readUntil += add; else if (S.readHold) S.readHold += add; else if (S.paused && S.readRem) S.readRem += add; this.commit(); }); }
+      // шаги показа (для стрелки ведущего «следующий кадр/трек»): текст, кадр, трек — длительности в мс
+      const pimg = S.rules.partialImg ? (+S.rules.partialT || 3) * 1000 : 0, gs = G.mediaGroups(Q.items), seq = [], mIdx = new Map();
+      gs.forEach((g, gi) => {
+        if (g.imgs) { const later = gs.slice(gi + 1).some(x => x.imgs); if (later) seq.push((g.imgs[g.imgs.length - 1].dur || 5000) + pimg); }
+        else if (g.it.type === 'text') seq.push(S.rules.speed > 0 ? g.it.v.length / S.rules.speed * 1000 : 0);
+        else if (waitMedia.includes(g.it)) { mIdx.set(g.it, seq.length); seq.push(g.it.dur || 0); }
+      });
+      S.seq = seq; S.seqSkip = 0;
+      if (waitMedia.length) { const cur = S.cur; Promise.all(waitMedia.map(i => i.dur ? Promise.resolve(i.dur) : this.mediaMs(i.key))).then(ds => { if (S.cur !== cur || S.v !== 'question') return; let add = 0; waitMedia.forEach((it, k) => { const j = mIdx.get(it); if (j != null && !it.dur) { S.seq[j] = ds[k]; add += ds[k]; } }); if (!add) return; S.readTot += add; if (S.readUntil) S.readUntil += add; else if (S.readHold) S.readHold += add; else if (S.paused && S.readRem) S.readRem += add; this.commit(); }); }
       if ((ms > 400 || waitMedia.length) && pa && pa.buzz && S.rules.falseStart === false) { S.readUntil = Date.now() + Math.max(ms, waitMedia.length ? 1500 : 0); S.afterRead = { kind: pa.kind, label: pa.label, sec: pa.sec }; S.buzz.open = true; S.buzz.t0 = Date.now(); S.timer = null; }
       else if (ms > 400 || waitMedia.length) { S.readUntil = Date.now() + Math.max(ms, waitMedia.length ? 1500 : 0); S.afterRead = pa; }
       else if (pa) { if (pa.buzz) { S.buzz.open = true; S.buzz.t0 = Date.now(); } this.startTimer(pa.kind, pa.label, pa.sec); }
@@ -493,7 +501,12 @@
           case 'delt': need(host); if (S.v === 'board') { S.delThemes = S.delThemes || {}; const tk = `${S.round}.${+d.t}`; S.delThemes[tk] = 1; (S.deleted = S.deleted || []).push({ t: tk });
             this.R().themes[+d.t].qs.forEach((_, qi) => { const key = `${S.round}.${+d.t}.${qi}`; if (!S.played[key]) { S.played[key] = 1; S.deleted.push({ q: key }); } }); this.toBoard(); } return;
           case 'undel': need(host); { const keep = []; for (const x of (S.deleted || [])) { const r = +(x.q || x.t).split('.')[0]; if (r !== S.round) { keep.push(x); continue; } if (x.q) delete S.played[x.q]; if (x.t) delete S.delThemes[x.t]; } S.deleted = keep; } if (S.v === 'roundEnd') S.v = 'board'; this.toBoard(); return;
-          case 'next': need(host); if (S.v === 'question') this.reveal(); else if (S.v === 'answer') this.next(); else if (['special', 'stakes'].includes(S.v)) this.showQuestion(); else if (S.v === 'roundIntro') this.toBoard(); else if (S.v === 'roundEnd' || S.v === 'lobby') this.goRound(S.v === 'lobby' ? 0 : S.round + 1); else break; return;
+          case 'next': need(host); if (S.v === 'question' && S.readUntil && S.seq && S.seq.length > 1 && !S.paused) {
+            const now = Date.now(), el = S.readTot - (S.readUntil - now); let c = 0, b = null;
+            for (const d of S.seq) { c += d; if (c > el + 50) { b = c; break; } }
+            if (b != null && b <= S.seq.reduce((x, y) => x + y, 0) + 1) { S.readUntil = now + (S.readTot - b); S.seqSkip = (S.seqSkip || 0) + 1; this.commit(); return; }
+            this.reveal();
+          } else if (S.v === 'question') this.reveal(); else if (S.v === 'answer') this.next(); else if (['special', 'stakes'].includes(S.v)) this.showQuestion(); else if (S.v === 'roundIntro') this.toBoard(); else if (S.v === 'roundEnd' || S.v === 'lobby') this.goRound(S.v === 'lobby' ? 0 : S.round + 1); else break; return;
           case 'reset': need(owner || host); Object.assign(S, { v: 'lobby', round: 0, played: {}, chooser: null, cur: null, hist: [], timer: null }); S.members.forEach(m => { m.score = 0; m.st = { r: 0, w: 0, first: 0, rt: 0, rn: 0, best: 0 }; }); break;
           case 'bid': need(host); this.bid(id, d.v); return;
           case 'give_cat': need(host); this.giveCat(id, d.to); return;
@@ -536,7 +549,7 @@
         chooser: S.chooser, rules: S.rules, paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
         buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [] },
         timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused, kind: S.timer.kind } : null,
-        readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now(), tot: S.readTot || 0 } : null, readLeft: S.v === 'question' && S.readHold ? S.readHold : null,
+        seqSkip: S.v === 'question' ? (S.seqSkip || 0) : 0, readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now(), tot: S.readTot || 0 } : null, readLeft: S.v === 'question' && S.readHold ? S.readHold : null,
         roundKeys: this.roundKeys().length, histN: S.hist.length, delN: (S.deleted || []).filter(x => +(x.q || x.t).split('.')[0] === S.round).length,
         appeal: S.appeal ? { id: S.appeal.id, voters: S.appeal.voters, n: Object.keys(S.appeal.votes).length, voted: Object.keys(S.appeal.votes) } : null,
       };
