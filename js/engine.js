@@ -148,6 +148,7 @@
       if (kind === 'appeal') { this.finishAppeal(); return; }
       if (kind === 'show' && S.v === 'answer') { this.next(); return; }
       if (kind === 'think' && S.v === 'question' && S.mode === 'simple' && !S.answerer) { this.reveal(true); return; }
+      if (kind === 'intro' && S.v === 'roundIntro') { this.toBoard(); return; }
       if (!auto) return;
       if (kind === 'pick' && S.v === 'board') { const free = []; this.R().themes.forEach((T, ti) => T.qs.forEach((_, qi) => { if (!S.played[`${S.round}.${ti}.${qi}`]) free.push([ti, qi]); })); if (free.length) { const [t, q] = free[Math.floor(Math.random() * free.length)]; this.say('Время вышло — вопрос выбран случайно'); this.openQ(t, q); } }
       else if (kind === 'cat' && S.v === 'cat') { const c = this.catCandidates(); if (c.length) this.giveCat(S.chooser, c[Math.floor(Math.random() * c.length)], true); }
