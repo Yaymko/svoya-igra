@@ -108,13 +108,15 @@
       if (hk !== this.lastStage) {
         this.lastStage = hk; G.stopTypewriter();
         const st = $('#stage'); st.innerHTML = h; st.scrollTop = 0; st.dataset.v = P.v;
+        if (P.v === 'question' && P.rules.partialImg) st.dataset.pimg = (+P.rules.partialT || 3) * 1000; else delete st.dataset.pimg;
         const twKey = P.v === 'question' && P.head ? P.head.theme + '|' + P.head.price + '|' + (P.round && P.round.i) : null;
         if (P.v === 'question' && ((P.read && P.read.rem > 0) || (P.readHold && twKey === this.twKey) || (twKey !== this.twKey && st.querySelector('[data-hold],[data-waitend]')))) G.typewrite(st, P.rules.speed || 100000, twKey);
         else { const gs = [...st.querySelectorAll('[data-hold],[data-waitend]')]; gs.forEach(e => { e.style.display = 'none'; }); }
         this.twKey = twKey;
+        G.revealImgs(st);
         G.fillMedia();
       }
-      G.pauseTypewriter(P.v === 'question' && P.mode === 'simple' && !!P.answerer);
+      G.pauseTypewriter(P.v === 'question' && (!!P.paused || (P.mode === 'simple' && !!P.answerer)));
       this.drawSline(); this.drawPlayers(); this.drawActions(); this.drawTop(); this.drawHostPoints(); this.drawJudge();
       $('#stage').classList.toggle('hideimg', !!(P.rules.hideImg && P.v === 'question' && P.answerer && P.mode === 'simple'));
       if (this.isHost || this.isAdmin) this.drawPanel();
@@ -338,8 +340,8 @@
       // настройки
       const num = (k, l) => `<div class="prow"><span class="n">${l}</span><input type="number" min="0" data-c="rule" data-k="${k}" value="${R[k]}"></div>`;
       const chk = (k, l) => `<label class="prow chk"><input type="checkbox" data-c="rule" data-k="${k}" ${R[k] ? 'checked' : ''}><span class="n">${l}</span></label>`;
-      h += `<details data-k="rules"><summary>⚙ Настройки игры</summary>${chk('auto', '🤖 Автоведущий (компьютер проверяет ответы)')}${chk('manualBuzz', 'Кнопку открывает ведущий')}${chk('penalty', 'Штраф за неверный ответ')}${chk('appeal', 'Апелляции (при автоведущем)')}${chk('autoNext', 'После верного ответа сразу к табло')}${chk('judgeDlg', 'Окно оценки ответа для ведущего')}${chk('falseStart', 'Фальстарты (кнопка открывается после чтения вопроса)')}${chk('penaltyAll', 'Штраф в вопросе для всех')}${chk('finalAll', 'Финал: играть все темы (без удаления)')}${chk('hideImg', 'Прятать картинку, пока игрок отвечает')}
-        ${num('speed', 'Скорость текста, букв/с (0 — сразу)')}${num('think', 'На раздумье, с')}${num('answer', 'На ответ после кнопки, с')}${num('text', 'На письменный ответ, с')}${num('stakeT', 'На ставку, с')}${num('bidT', 'На ход в аукционе, с')}${num('pickT', 'На выбор вопроса (авто), с')}${num('removeT', 'На удаление темы (авто), с')}${num('showT', 'Показ ответа (авто), с')}${num('nextT', 'Пауза перед табло после верного, с')}${num('blockT', 'Блок за фальстарт, с')}${num('buzzWin', 'Окно одновременного нажатия, мс (0 — кто первый)')}${num('roundMin', 'Время раунда, мин (0 — без лимита)')}${num('maxPlayers', 'Максимум игроков')}
+      h += `<details data-k="rules"><summary>⚙ Настройки игры</summary>${chk('auto', '🤖 Автоведущий (компьютер проверяет ответы)')}${chk('manualBuzz', 'Кнопку открывает ведущий')}${chk('penalty', 'Штраф за неверный ответ')}${chk('appeal', 'Апелляции (при автоведущем)')}${chk('autoNext', 'После верного ответа сразу к табло')}${chk('judgeDlg', 'Окно оценки ответа для ведущего')}${chk('falseStart', 'Фальстарты (кнопка открывается после чтения вопроса)')}${chk('penaltyAll', 'Штраф в вопросе для всех')}${chk('finalAll', 'Финал: играть все темы (без удаления)')}${chk('partialImg', 'Картинки в вопросах проявляются сверху вниз')}${chk('hideImg', 'Прятать картинку, пока игрок отвечает')}
+        ${num('speed', 'Скорость текста, букв/с (0 — сразу)')}${num('think', 'На раздумье, с')}${num('answer', 'На ответ после кнопки, с')}${num('text', 'На письменный ответ, с')}${num('stakeT', 'На ставку, с')}${num('bidT', 'На ход в аукционе, с')}${num('pickT', 'На выбор вопроса (авто), с')}${num('removeT', 'На удаление темы (авто), с')}${num('showT', 'Показ ответа (авто), с')}${num('nextT', 'Пауза перед табло после верного, с')}${num('partialT', 'Проявление картинки, с')}${num('blockT', 'Блок за фальстарт, с')}${num('buzzWin', 'Окно одновременного нажатия, мс (0 — кто первый)')}${num('roundMin', 'Время раунда, мин (0 — без лимита)')}${num('maxPlayers', 'Максимум игроков')}
         <div class="note">0 секунд — без таймера.</div></details>`;
       if (host && X.hist && X.hist.length) h += `<details data-k="hist"><summary>История начислений</summary>${X.hist.slice().reverse().map(x => `<div class="note">${esc(G.nameOf(P, x.id))}: ${x.d > 0 ? '+' : ''}${x.d} (${esc(x.why)})</div>`).join('')}</details>`;
       return h;

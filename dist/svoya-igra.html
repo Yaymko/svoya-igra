@@ -184,6 +184,8 @@ details{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}summary
 .jdlg .jrow.jz{grid-template-columns:1fr}.mkb.z:not(.warn){color:#ffd27a}
 .volpop{position:fixed;z-index:60;background:var(--panel,#1d2236);border:1px solid #ffffff22;border-radius:12px;padding:12px 14px;width:260px;box-shadow:0 10px 40px #0009;display:flex;flex-direction:column;gap:10px;font-size:14px}.volpop[hidden]{display:none}.volpop label{display:flex;flex-direction:column;gap:4px}.volpop label b{float:right;font-weight:600;color:var(--dim)}.volpop label.chk{flex-direction:row;align-items:center;gap:8px}.volpop input[type=range]{width:100%}
 .abar{width:min(320px,80vw);height:6px;border-radius:3px;background:#ffffff22;overflow:hidden;margin-top:6px}.abar i{display:block;height:100%;width:0;background:var(--gold,#f5c542);transition:width .25s linear}video.m+.abar{width:min(640px,90%)}
+.qtext .tc{opacity:0;transition:opacity .35s ease-out}.qtext .tc.on{opacity:1}
+#stage[data-pimg] img.m:not(.pr){clip-path:inset(0 0 100% 0)}#stage[data-pimg] .pt img.m,#stage[data-pimg] .opt img.m{clip-path:none}img.m.pr{animation:pimg 3s linear both}@keyframes pimg{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
 </style>
 </head>
 <body>
@@ -3055,6 +3057,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
     G.$$('[data-key]').forEach(el => {
       const u = MEDIA[el.dataset.key]; if (!u || el.dataset.ok) return;
       el.dataset.ok = 1; el.src = u; if (el.tagName === 'AUDIO' || el.tagName === 'VIDEO') { el.volume = G.SND.vol; el.muted = !!G.SND.muted; } el.closest('.ld') && el.closest('.ld').classList.remove('ld');
+      if (el.tagName === 'IMG') { const st = el.closest('#stage'); if (st) revealImgs(st); }
       if ((el.tagName === 'AUDIO' || el.tagName === 'VIDEO') && el.dataset.auto && !el.closest('.tw-hide') && !(el.closest('[data-hold],[data-waitend]') || {}).style?.display) playEl(el);
     });
   }
@@ -3194,28 +3197,29 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
   }
 
   // ---------- печатная машинка ----------
-  let TW = null, TWP = false, TWS = { key: null, n: 0 };
+  let TW = null, TWP = false, TWS = { key: null, n: 0 }, TWPAt = 0, TWshift = null;
   function typewrite(root, speed, key) {
     clearInterval(TW);
     const items = [...root.children].filter(e => !e.classList.contains('head'));
-    const texts = new Map(); items.forEach(e => { if (e.classList.contains('qtext')) texts.set(e, e.textContent); });
+    // текст: каждая буква — span, проявляется плавно; разметка не прыгает, т.к. место занято сразу
+    const texts = new Map(); items.forEach(e => { if (e.classList.contains('qtext')) { const full = e.textContent; e.textContent = ''; const sp = []; for (const ch of full) { const s = document.createElement('span'); s.className = 'tc'; s.textContent = ch; e.appendChild(s); sp.push(s); } texts.set(e, sp); } });
     if (!texts.size && !root.querySelector('[data-hold],[data-waitend]')) return;
-    let holdUntil = 0, held = null;
+    let holdUntil = 0, held = null; TWshift = d => { if (holdUntil > 1) holdUntil += d; };
     if (TWS.key !== key) TWS = { key, n: 0 };
     let skip = TWS.n; TWS.n = 0;
     items.forEach(e => e.classList.add('tw-hide'));
-    const per = Math.max(1, Math.round(speed / 20)); let i = 0, pos = 0;
+    const per = speed / 20; let i = 0, pos = 0, acc = 0;
     const step = force => {
       if (TWP && !force) return;
-      let add = per;
+      acc += per; let add = Math.floor(acc); acc -= add; if (force) add = Math.max(add, 1);
       if (holdUntil) { if (Date.now() < holdUntil && !force) return; holdUntil = 0; const nx = items.slice(i).find(x => x.matches('.mrow,.mgrp,.mw')); if (held && nx) held.style.display = 'none'; held = null; }
       while (i < items.length) {
         const e = items[i];
-        if (e.classList.contains('tw-hide')) { e.classList.remove('tw-hide'); if (texts.has(e)) e.textContent = ''; else e.querySelectorAll('audio[data-auto],video[data-auto]').forEach(m => m.dataset.ok && playEl(m)); }
-        if (texts.has(e)) { const full = texts.get(e); const d = Math.min(add, full.length - pos); pos += d; add -= d; TWS.n += d; e.textContent = full.slice(0, pos); if (pos < full.length) return; pos = 0; }
+        if (e.classList.contains('tw-hide')) { e.classList.remove('tw-hide'); if (texts.has(e)) {} else e.querySelectorAll('audio[data-auto],video[data-auto]').forEach(m => m.dataset.ok && playEl(m)); }
+        if (texts.has(e)) { const sp = texts.get(e); const d = Math.min(add, sp.length - pos); for (let k = pos; k < pos + d; k++) sp[k].classList.add('on'); pos += d; add -= d; TWS.n += d; if (pos < sp.length) return; pos = 0; }
         i++;
         if (e.dataset.hold) {
-          held = e; const ms = +e.dataset.hold;
+          held = e; const ms = +e.dataset.hold + (+root.dataset.pimg || 0);
           const pending = () => [...e.querySelectorAll('img')].filter(im => !im.dataset.ok || !im.complete || !im.naturalWidth);
           if (!pending().length) holdUntil = Date.now() + ms;
           else { holdUntil = Date.now() + 60000; const t0 = Date.now(); const w = setInterval(() => { if (!pending().length || Date.now() - t0 > 55000) { clearInterval(w); holdUntil = Date.now() + ms; } }, 150); }
@@ -3225,10 +3229,20 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       }
       clearInterval(TW); TW = null;
     };
-    do step(true); while (TWS.n < skip && i < items.length);
-    if (i < items.length) TW = setInterval(step, 50);
+    const step0 = step; const stepR = force => { step0(force); revealImgs(root); };
+    do stepR(true); while (TWS.n < skip && i < items.length);
+    if (i < items.length) TW = setInterval(stepR, 50);
   }
-  function pauseTypewriter(on) { TWP = !!on; }
+  // постепенное проявление картинок сверху вниз (настройка «Картинки сверху вниз»)
+  function revealImgs(root) {
+    if (!root || !root.dataset.pimg) return;
+    root.querySelectorAll('img.m:not(.pr)').forEach(im => {
+      if (im.closest('.pt,.opt,.tw-hide') || (im.closest('[data-hold],[data-waitend]') || {}).style?.display === 'none') return;
+      const go = () => { im.style.animationDuration = (+root.dataset.pimg / 1000) + 's'; im.classList.add('pr'); };
+      if (im.complete && im.naturalWidth) go(); else if (!im.dataset.prw) { im.dataset.prw = 1; im.addEventListener('load', () => { if (!im.closest('.tw-hide')) go(); }, { once: true }); }
+    });
+  }
+  function pauseTypewriter(on) { on = !!on; if (on && !TWP) TWPAt = Date.now(); if (!on && TWP && TWshift) TWshift(Date.now() - TWPAt); TWP = on; }
   function stopTypewriter() { clearInterval(TW); TW = null; }
 
   // ---------- таймер ----------
@@ -3251,14 +3265,14 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
   }
   function qrSVG(text) { try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (e) { return ''; } }
 
-  Object.assign(G, { seqHold, setMedia, fillMedia, replayMedia, itemHTML, stageHTML, typewrite, stopTypewriter, pauseTypewriter, setTimer, flyEmoji, qrSVG, playEl, avHTML: av, nameOf: nm });
+  Object.assign(G, { revealImgs, seqHold, setMedia, fillMedia, replayMedia, itemHTML, stageHTML, typewrite, stopTypewriter, pauseTypewriter, setTimer, flyEmoji, qrSVG, playEl, avHTML: av, nameOf: nm });
 })();
 </script>
 <script>'use strict';
 // Движок игры. Живёт в браузере того, кто открыл пакет («сервер» комнаты).
 // Все участники (и сам создатель) общаются с ним сообщениями; движок рассылает каждому состояние.
 (function () {
-  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, finalAll: false, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
+  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, finalAll: false, partialImg: false, partialT: 3, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
   const LABELS = { secret: '🐱 Кот в мешке', stake: '💰 Аукцион', noRisk: '🎁 Вопрос без риска', forAll: '👥 Вопрос для всех', stakeAll: '🎲 Ставки для всех', final: '🏁 Финал' };
   const SPECIAL = ['secret', 'stake', 'noRisk', 'forAll', 'stakeAll'];
 
@@ -3555,7 +3569,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       else if (this.textMode()) pa = { kind: 'text', label: 'На ответ', sec: S.rules.text };
       else pa = { kind: 'answer', label: 'Отвечает ' + (this.mem(S.answerer) || {}).name, sec: S.rules.think + S.rules.answer };
       const chars = Q.items.filter(i => i.type === 'text').reduce((n, i) => n + i.v.length, 0);
-      const ms = (S.rules.speed > 0 ? chars / S.rules.speed * 1000 + 400 : 0) + G.seqHold(Q.items).reduce((a, g) => a + g, 0);
+      const ms = (S.rules.speed > 0 ? chars / S.rules.speed * 1000 + 400 : 0) + G.seqHold(Q.items).reduce((a, g) => a + g + (S.rules.partialImg ? (+S.rules.partialT || 3) * 1000 : 0), 0);
       if (ms > 400 && pa && pa.buzz && S.rules.falseStart === false) { S.readUntil = Date.now() + ms; S.afterRead = null; S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer(pa.kind, pa.label, pa.sec + Math.round(ms / 1000)); }
       else if (ms > 400) { S.readUntil = Date.now() + ms; S.afterRead = pa; }
       else if (pa) { if (pa.buzz) { S.buzz.open = true; S.buzz.t0 = Date.now(); } this.startTimer(pa.kind, pa.label, pa.sec); }
@@ -3922,13 +3936,15 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       if (hk !== this.lastStage) {
         this.lastStage = hk; G.stopTypewriter();
         const st = $('#stage'); st.innerHTML = h; st.scrollTop = 0; st.dataset.v = P.v;
+        if (P.v === 'question' && P.rules.partialImg) st.dataset.pimg = (+P.rules.partialT || 3) * 1000; else delete st.dataset.pimg;
         const twKey = P.v === 'question' && P.head ? P.head.theme + '|' + P.head.price + '|' + (P.round && P.round.i) : null;
         if (P.v === 'question' && ((P.read && P.read.rem > 0) || (P.readHold && twKey === this.twKey) || (twKey !== this.twKey && st.querySelector('[data-hold],[data-waitend]')))) G.typewrite(st, P.rules.speed || 100000, twKey);
         else { const gs = [...st.querySelectorAll('[data-hold],[data-waitend]')]; gs.forEach(e => { e.style.display = 'none'; }); }
         this.twKey = twKey;
+        G.revealImgs(st);
         G.fillMedia();
       }
-      G.pauseTypewriter(P.v === 'question' && P.mode === 'simple' && !!P.answerer);
+      G.pauseTypewriter(P.v === 'question' && (!!P.paused || (P.mode === 'simple' && !!P.answerer)));
       this.drawSline(); this.drawPlayers(); this.drawActions(); this.drawTop(); this.drawHostPoints(); this.drawJudge();
       $('#stage').classList.toggle('hideimg', !!(P.rules.hideImg && P.v === 'question' && P.answerer && P.mode === 'simple'));
       if (this.isHost || this.isAdmin) this.drawPanel();
@@ -4152,8 +4168,8 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       // настройки
       const num = (k, l) => `<div class="prow"><span class="n">${l}</span><input type="number" min="0" data-c="rule" data-k="${k}" value="${R[k]}"></div>`;
       const chk = (k, l) => `<label class="prow chk"><input type="checkbox" data-c="rule" data-k="${k}" ${R[k] ? 'checked' : ''}><span class="n">${l}</span></label>`;
-      h += `<details data-k="rules"><summary>⚙ Настройки игры</summary>${chk('auto', '🤖 Автоведущий (компьютер проверяет ответы)')}${chk('manualBuzz', 'Кнопку открывает ведущий')}${chk('penalty', 'Штраф за неверный ответ')}${chk('appeal', 'Апелляции (при автоведущем)')}${chk('autoNext', 'После верного ответа сразу к табло')}${chk('judgeDlg', 'Окно оценки ответа для ведущего')}${chk('falseStart', 'Фальстарты (кнопка открывается после чтения вопроса)')}${chk('penaltyAll', 'Штраф в вопросе для всех')}${chk('finalAll', 'Финал: играть все темы (без удаления)')}${chk('hideImg', 'Прятать картинку, пока игрок отвечает')}
-        ${num('speed', 'Скорость текста, букв/с (0 — сразу)')}${num('think', 'На раздумье, с')}${num('answer', 'На ответ после кнопки, с')}${num('text', 'На письменный ответ, с')}${num('stakeT', 'На ставку, с')}${num('bidT', 'На ход в аукционе, с')}${num('pickT', 'На выбор вопроса (авто), с')}${num('removeT', 'На удаление темы (авто), с')}${num('showT', 'Показ ответа (авто), с')}${num('nextT', 'Пауза перед табло после верного, с')}${num('blockT', 'Блок за фальстарт, с')}${num('buzzWin', 'Окно одновременного нажатия, мс (0 — кто первый)')}${num('roundMin', 'Время раунда, мин (0 — без лимита)')}${num('maxPlayers', 'Максимум игроков')}
+      h += `<details data-k="rules"><summary>⚙ Настройки игры</summary>${chk('auto', '🤖 Автоведущий (компьютер проверяет ответы)')}${chk('manualBuzz', 'Кнопку открывает ведущий')}${chk('penalty', 'Штраф за неверный ответ')}${chk('appeal', 'Апелляции (при автоведущем)')}${chk('autoNext', 'После верного ответа сразу к табло')}${chk('judgeDlg', 'Окно оценки ответа для ведущего')}${chk('falseStart', 'Фальстарты (кнопка открывается после чтения вопроса)')}${chk('penaltyAll', 'Штраф в вопросе для всех')}${chk('finalAll', 'Финал: играть все темы (без удаления)')}${chk('partialImg', 'Картинки в вопросах проявляются сверху вниз')}${chk('hideImg', 'Прятать картинку, пока игрок отвечает')}
+        ${num('speed', 'Скорость текста, букв/с (0 — сразу)')}${num('think', 'На раздумье, с')}${num('answer', 'На ответ после кнопки, с')}${num('text', 'На письменный ответ, с')}${num('stakeT', 'На ставку, с')}${num('bidT', 'На ход в аукционе, с')}${num('pickT', 'На выбор вопроса (авто), с')}${num('removeT', 'На удаление темы (авто), с')}${num('showT', 'Показ ответа (авто), с')}${num('nextT', 'Пауза перед табло после верного, с')}${num('partialT', 'Проявление картинки, с')}${num('blockT', 'Блок за фальстарт, с')}${num('buzzWin', 'Окно одновременного нажатия, мс (0 — кто первый)')}${num('roundMin', 'Время раунда, мин (0 — без лимита)')}${num('maxPlayers', 'Максимум игроков')}
         <div class="note">0 секунд — без таймера.</div></details>`;
       if (host && X.hist && X.hist.length) h += `<details data-k="hist"><summary>История начислений</summary>${X.hist.slice().reverse().map(x => `<div class="note">${esc(G.nameOf(P, x.id))}: ${x.d > 0 ? '+' : ''}${x.d} (${esc(x.why)})</div>`).join('')}</details>`;
       return h;
