@@ -89,7 +89,7 @@
         const canPick = isHost || (me && P.chooser === me.id);
         let h = `<div class="rname">${esc(P.round.name)}</div>${isHost && me.delMode ? '<div class="sub small delhint">✂ Режим удаления: клик по теме — убрать тему, по цене — убрать вопрос</div>' : ''}<div class="board" style="--cols:${Math.max(...P.board.map(t => t.cells.length))}">`;
         const del = isHost && me.delMode;
-        P.board.forEach((T, ti) => { if (T.del) return; h += `<div class="th ${del ? 'can del' : ''}" ${del ? `data-delt="${ti}"` : ''}>${esc(T.name)}</div>` + T.cells.map((c, qi) => c.x ? `<div class="cell x"></div>` : `<div class="cell ${canPick ? 'can' : ''} ${del ? 'del' : ''}" data-cell="${ti},${qi}">${c.p}</div>`).join(''); });
+        P.board.forEach((T, ti) => { if (T.del) return; const pk = P.picking && P.picking.t === ti; h += `<div class="th ${del ? 'can del' : ''} ${pk ? 'pick' : ''}" ${del ? `data-delt="${ti}"` : ''}>${esc(T.name)}</div>` + T.cells.map((c, qi) => c.x ? `<div class="cell x"></div>` : `<div class="cell ${canPick && !P.picking ? 'can' : ''} ${del ? 'del' : ''} ${pk && P.picking.q === qi ? 'pick' : ''}" data-cell="${ti},${qi}">${c.p}</div>`).join(''); });
         return h + '</div>';
       }
       case 'finalRemove': return `<div class="rname">${esc(P.round.name)}</div><div class="sub">Убираем темы по очереди. Сейчас убирает: ${av(P, P.removeTurn)} <b>${esc(nm(P, P.removeTurn))}</b></div><div class="fthemes">` +

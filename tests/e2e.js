@@ -40,6 +40,7 @@ const mode = process.argv[3] || 'host';
   // chooser picks a simple question
   const chooser = st.chooser; const cp = pageOf(chooser);
   const simple = await host.evaluate(() => { let o; ENG.R().themes.forEach((T, t) => T.qs.forEach((Q, q) => { if (!o && Q.type === 'simple' && !Q.atype && Q.items.some(i => i.type === 'text')) o = [t, q]; })); return o; });
+  await host.evaluate(() => { ENG.S.rules.pickShow = 0; });
   if (cp) { await cp.click(`[data-cell="${simple[0]},${simple[1]}"]`); } else await host.evaluate(([t, q]) => ENG.openQ(t, q), simple);
   await host.waitForTimeout(400);
   console.log('stage', (await S()).v, (await S()).mode);

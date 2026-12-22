@@ -121,3 +121,11 @@ details{border-top:1px solid var(--line)}
 .abar{background:rgba(255,255,255,.1)}.abar i{background:linear-gradient(90deg,#7c5cff,#3ba6ff)}
 
 @media (max-width:900px){#side{background:rgba(18,20,36,.96)}}
+
+/* выбранный вопрос перед показом */
+.board .th.pick{border-color:rgba(255,198,92,.7);background:rgba(255,198,92,.16);color:#fff}
+.board .cell.pick{background:linear-gradient(135deg,#ffcf6b,#ff9f43);color:#1b1206;border-color:#fff;transform:scale(1.08);z-index:2;animation:pickfl .5s ease-in-out infinite alternate;box-shadow:0 0 0 4px rgba(255,198,92,.35),0 16px 40px -8px rgba(255,159,67,.8)}
+@keyframes pickfl{from{filter:brightness(1)}to{filter:brightness(1.25)}}
+/* длинные слова в вариантах и тексте не вылезают за рамку */
+.opt{overflow-wrap:anywhere;word-break:break-word;hyphens:auto;align-items:baseline}.opt:not(:has(.mw)){flex-wrap:nowrap}.opt>span,.opt>div{min-width:0}
+.qtext,.answer,.th,.tlist span,.fth{overflow-wrap:anywhere;hyphens:auto}

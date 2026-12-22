@@ -32,6 +32,7 @@ const SND = {
   right() { this.tone([660, 880, 1320], .14, 'triangle'); },
   wrong() { this.tone([300, 200], .22, 'sawtooth', .07); },
   end() { this.tone([440, 330, 247], .16, 'triangle'); },
+  pick() { this.tone([587, 784], .11, 'triangle', .07); },
   join() { this.tone([520, 780], .1); },
   round() { this.tone([392, 523, 659, 784], .16, 'triangle'); },
   tick() { this.tone([1000], .05, 'sine', .05); },

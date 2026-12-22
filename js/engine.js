@@ -2,7 +2,7 @@
 // Движок игры. Живёт в браузере того, кто открыл пакет («сервер» комнаты).
 // Все участники (и сам создатель) общаются с ним сообщениями; движок рассылает каждому состояние.
 (function () {
-  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, finalAll: false, botSkill: 50, pwd: '', partialImg: false, partialT: 3, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
+  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, pickShow: 2, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, finalAll: false, botSkill: 50, pwd: '', partialImg: false, partialT: 3, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
   const LABELS = { secret: '🐱 Кот в мешке', stake: '💰 Аукцион', noRisk: '🎁 Вопрос без риска', forAll: '👥 Вопрос для всех', stakeAll: '🎲 Ставки для всех', final: '🏁 Финал' };
   const SPECIAL = ['secret', 'stake', 'noRisk', 'forAll', 'stakeAll'];
 
@@ -71,7 +71,7 @@
       if (S.paused) return;
       if (k === 'buzz') this.buzz(id);
       else if (k === 'pass') this.pass(id);
-      else if (k === 'pick') { if (S.v === 'board' && (S.chooser === id || this.canHost(id))) this.openQ(+d.t, +d.q); }
+      else if (k === 'pick') { if (S.v === 'board' && (S.chooser === id || this.canHost(id))) this.pickQ(+d.t, +d.q); }
       else if (k === 'give') this.giveCat(id, d.to);
       else if (k === 'catprice') this.catPrice(id, +d.v);
       else if (k === 'bid') this.bid(id, d.v);
@@ -152,7 +152,7 @@
       if (kind === 'think' && S.v === 'question' && S.mode === 'simple' && !S.answerer) { this.reveal(true); return; }
       if (kind === 'intro' && S.v === 'roundIntro') { this.toBoard(); return; }
       if (!auto) return;
-      if (kind === 'pick' && S.v === 'board') { const free = []; this.R().themes.forEach((T, ti) => T.qs.forEach((_, qi) => { if (!S.played[`${S.round}.${ti}.${qi}`]) free.push([ti, qi]); })); if (free.length) { const [t, q] = free[Math.floor(Math.random() * free.length)]; this.say('Время вышло — вопрос выбран случайно'); this.openQ(t, q); } }
+      if (kind === 'pick' && S.v === 'board') { const free = []; this.R().themes.forEach((T, ti) => T.qs.forEach((_, qi) => { if (!S.played[`${S.round}.${ti}.${qi}`]) free.push([ti, qi]); })); if (free.length) { const [t, q] = free[Math.floor(Math.random() * free.length)]; this.say('Время вышло — вопрос выбран случайно'); this.pickQ(t, q); } }
       else if (kind === 'cat' && S.v === 'cat') { const c = this.catCandidates(); if (c.length) this.giveCat(S.chooser, c[Math.floor(Math.random() * c.length)], true); }
       else if (kind === 'catprice' && S.v === 'catPrice') this.catPrice(S.answerer, S.special.range.min, true);
       else if (kind === 'remove' && S.v === 'finalRemove') { const left = this.R().themes.map((_, i) => i).filter(i => !S.removed.includes(i)); this.removeTheme(left[Math.floor(Math.random() * left.length)]); }
@@ -206,7 +206,16 @@
       this.commit();
     }
     next() { this.toBoard(); }
+    // выбранная клетка сначала подсвечивается на табло, чтобы ведущий успел назвать тему и цену
+    pickQ(t, q) {
+      const S = this.S, R = this.R(); if (S.v !== 'board' || S.picking || !R.themes[t] || !R.themes[t].qs[q] || S.played[`${S.round}.${t}.${q}`]) return;
+      const ms = Math.max(0, +S.rules.pickShow || 0) * 1000; if (!ms) { this.openQ(t, q); return; }
+      S.picking = { t, q }; S.timer = null; for (const l of this.links.values()) l.send({ k: 'sfx', s: 'pick' });
+      this.sys(`🎯 ${R.themes[t].name} — ${R.themes[t].qs[q].price}`); this.commit();
+      const rd = S.round; setTimeout(() => { if (S.picking && S.picking.t === t && S.picking.q === q && S.round === rd) { S.picking = null; if (S.v === 'board') { this.openQ(t, q); this.commit(); } } }, ms);
+    }
     openQ(t, q) {
+      this.S.picking = null;
       const S = this.S, R = this.R(); const Q = R.themes[t] && R.themes[t].qs[q]; if (!Q) return;
       const key = `${S.round}.${t}.${q}`; if (S.played[key] && !R.final) return;
       S.played[key] = 1; S.cur = { r: S.round, t, q };
@@ -516,7 +525,7 @@
           case 'round': need(host); this.goRound(+d.r); return;
           case 'board': need(host); this.toBoard(); return;
           case 'results': need(host); S.v = 'results'; S.timer = null; break;
-          case 'pick': need(host); if (S.v === 'board') this.openQ(+d.t, +d.q); return;
+          case 'pick': need(host); if (S.v === 'board') this.pickQ(+d.t, +d.q); return;
           case 'stake1': need(host); if (S.v === 'stakes') { for (const e of this.eligible()) S.answers[e] = Object.assign(S.answers[e] || {}, { stake: 1 }); this.sys('🎲 Ведущий поставил всем ставку 1'); this.showQuestion(); this.commit(); } return;
           case 'mark': need(host); { let x = d.x; if (d.amt != null) { const base = this.amountFor(d.id) || 1; x = Math.abs(+d.amt) / base; if (!+d.amt) break; } this.judge(d.id, !!d.ok, true, x, !!d.z); } return;
           case 'reveal': need(host); this.reveal(); return;
@@ -598,7 +607,7 @@
         round: R ? { i: S.round, n: this.pkg.rounds.length, name: R.name, final: R.final, themes: R.themes.map(t => t.name) } : null,
         rounds: this.pkg.rounds.map(r => r.name),
         members: S.members.map(m => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, role: m.role, online: this.online(m), score: m.score })),
-        chooser: S.chooser, rules: Object.assign({}, S.rules, { pwd: S.rules.pwd ? 1 : '' }), paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
+        picking: S.v === 'board' ? S.picking || null : null, chooser: S.chooser, rules: Object.assign({}, S.rules, { pwd: S.rules.pwd ? 1 : '' }), paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
         buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [] },
         timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused || S.timer.hold ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused || !!S.timer.hold, kind: S.timer.kind } : null,
         said: S.v === 'question' && S.answerer && S.typed[S.answerer] ? (() => { const a = S.typed[S.answerer]; return a.text || (a.opt ? 'вариант ' + a.opt : a.pt ? '📍 точка на картинке' : ''); })() : null, seqSkip: S.v === 'question' ? (S.seqSkip || 0) : 0, readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now(), tot: S.readTot || 0 } : null, readLeft: S.v === 'question' && S.readHold ? S.readHold : null,
