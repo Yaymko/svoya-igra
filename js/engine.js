@@ -300,6 +300,7 @@
       else pa = { kind: 'answer', label: 'Отвечает ' + (this.mem(S.answerer) || {}).name, sec: S.rules.think + S.rules.answer };
       const chars = Q.items.filter(i => i.type === 'text').reduce((n, i) => n + i.v.length, 0);
       const ms = (S.rules.speed > 0 ? chars / S.rules.speed * 1000 + 400 : 0) + G.seqHold(Q.items).reduce((a, g) => a + g + (S.rules.partialImg ? (+S.rules.partialT || 3) * 1000 : 0), 0);
+      S.readTot = ms;
       if (ms > 400 && pa && pa.buzz && S.rules.falseStart === false) { S.readUntil = Date.now() + ms; S.afterRead = null; S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer(pa.kind, pa.label, pa.sec + Math.round(ms / 1000)); }
       else if (ms > 400) { S.readUntil = Date.now() + ms; S.afterRead = pa; }
       else if (pa) { if (pa.buzz) { S.buzz.open = true; S.buzz.t0 = Date.now(); } this.startTimer(pa.kind, pa.label, pa.sec); }
@@ -519,7 +520,7 @@
         chooser: S.chooser, rules: S.rules, paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
         buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [] },
         timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused, kind: S.timer.kind } : null,
-        readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now() } : null,
+        readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now(), tot: S.readTot || 0 } : null, readLeft: S.v === 'question' && S.readHold ? S.readHold : null,
         roundKeys: this.roundKeys().length, histN: S.hist.length, delN: (S.deleted || []).filter(x => +(x.q || x.t).split('.')[0] === S.round).length,
         appeal: S.appeal ? { id: S.appeal.id, voters: S.appeal.voters, n: Object.keys(S.appeal.votes).length, voted: Object.keys(S.appeal.votes) } : null,
       };

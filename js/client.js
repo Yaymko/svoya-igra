@@ -69,7 +69,7 @@
       switch (d.k) {
         case 'welcome': this.chat = d.chat || []; this.drawChat(); if (d.id) this.cid = d.id; break;
         case 'state': {
-          const first = !this.P; const prev = this.P; this.P = d.P; this.X = d.X;
+          const first = !this.P; const prev = this.P; this.P = d.P; this.X = d.X; this.Pat = Date.now();
           if (first && (this.isHost || this.isAdmin)) this.setTab('host');
           if (prev && prev.v !== d.P.v && d.P.v === 'question') this.falseUntil = 0;
           this.paint(); break;
@@ -110,8 +110,8 @@
         const st = $('#stage'); st.innerHTML = h; st.scrollTop = 0; st.dataset.v = P.v;
         if (P.v === 'question' && P.rules.partialImg) st.dataset.pimg = (+P.rules.partialT || 3) * 1000; else delete st.dataset.pimg;
         const twKey = P.v === 'question' && P.head ? P.head.theme + '|' + P.head.price + '|' + (P.round && P.round.i) : null;
-        if (P.v === 'question' && ((P.read && P.read.rem > 0) || (P.readHold && twKey === this.twKey) || (twKey !== this.twKey && st.querySelector('[data-hold],[data-waitend]')))) G.typewrite(st, P.rules.speed || 100000, twKey);
-        else { const gs = [...st.querySelectorAll('[data-hold],[data-waitend]')]; gs.forEach(e => { e.style.display = 'none'; }); }
+        if (P.v === 'question' && (P.read || P.readLeft != null)) { const left = P.read ? (P.paused ? P.read.rem : P.read.rem - (Date.now() - (this.Pat || Date.now()))) : P.readLeft, tot = P.read ? P.read.tot : (this.readTot || left); this.readTot = tot; G.typewrite(st, P.rules.speed, twKey, Math.max(0, tot - left)); }
+        else if (P.v === 'question' && st.querySelector('[data-hold],[data-waitend]')) G.typewrite(st, 0, twKey, 1e9);
         this.twKey = twKey;
         G.revealImgs(st);
         G.fillMedia();

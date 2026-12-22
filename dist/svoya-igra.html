@@ -3197,41 +3197,68 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
   }
 
   // ---------- печатная машинка ----------
-  let TW = null, TWP = false, TWS = { key: null, n: 0 }, TWPAt = 0, TWshift = null;
-  function typewrite(root, speed, key) {
-    clearInterval(TW);
+  // Показ вопроса по времени: текст по буквам, картинки и звук по очереди (как в .siq).
+  // el — сколько мс вопроса уже прошло (по часам ведущего), поэтому после перерисовки состояние то же.
+  let TW = null, TWP = false, TWPAt = 0, TWshift = null;
+  function typewrite(root, speed, key, el) {
+    clearInterval(TW); TW = null;
     const items = [...root.children].filter(e => !e.classList.contains('head'));
-    // текст: каждая буква — span, проявляется плавно; разметка не прыгает, т.к. место занято сразу
     const texts = new Map(); items.forEach(e => { if (e.classList.contains('qtext')) { const full = e.textContent; e.textContent = ''; const sp = []; for (const ch of full) { const s = document.createElement('span'); s.className = 'tc'; s.textContent = ch; e.appendChild(s); sp.push(s); } texts.set(e, sp); } });
     if (!texts.size && !root.querySelector('[data-hold],[data-waitend]')) return;
-    let holdUntil = 0, held = null; TWshift = d => { if (holdUntil > 1) holdUntil += d; };
-    if (TWS.key !== key) TWS = { key, n: 0 };
-    let skip = TWS.n; TWS.n = 0;
+    const cps = speed > 0 ? speed : 0;
+    let cur = Date.now() - Math.max(0, el || 0), i = 0, held = null, waitEnd = null, live = (el || 0) < 1500;
+    TWshift = d => { cur += d; };
     items.forEach(e => e.classList.add('tw-hide'));
-    const per = speed / 20; let i = 0, pos = 0, acc = 0;
-    const step = force => {
-      if (TWP && !force) return;
-      acc += per; let add = Math.floor(acc); acc -= add; if (force) add = Math.max(add, 1);
-      if (holdUntil) { if (Date.now() < holdUntil && !force) return; holdUntil = 0; const nx = items.slice(i).find(x => x.matches('.mrow,.mgrp,.mw')); if (held && nx) held.style.display = 'none'; held = null; }
+    const step = () => {
+      if (TWP) return;
+      const now = Date.now();
       while (i < items.length) {
         const e = items[i];
-        if (e.classList.contains('tw-hide')) { e.classList.remove('tw-hide'); if (texts.has(e)) {} else e.querySelectorAll('audio[data-auto],video[data-auto]').forEach(m => m.dataset.ok && playEl(m)); }
-        if (texts.has(e)) { const sp = texts.get(e); const d = Math.min(add, sp.length - pos); for (let k = pos; k < pos + d; k++) sp[k].classList.add('on'); pos += d; add -= d; TWS.n += d; if (pos < sp.length) return; pos = 0; }
-        i++;
-        if (e.dataset.hold) {
-          held = e; const ms = +e.dataset.hold + (+root.dataset.pimg || 0);
-          const pending = () => [...e.querySelectorAll('img')].filter(im => !im.dataset.ok || !im.complete || !im.naturalWidth);
-          if (!pending().length) holdUntil = Date.now() + ms;
-          else { holdUntil = Date.now() + 60000; const t0 = Date.now(); const w = setInterval(() => { if (!pending().length || Date.now() - t0 > 55000) { clearInterval(w); holdUntil = Date.now() + ms; } }, 150); }
-          return;
+        if (e.classList.contains('tw-hide')) {
+          e.classList.remove('tw-hide');
+          if (!texts.has(e) && !e.dataset.waitend && live) e.querySelectorAll('audio[data-auto],video[data-auto]').forEach(m => m.dataset.ok && playEl(m));
         }
-        if (e.dataset.waitend) { const m = e.querySelector('audio,video'); held = e; holdUntil = Date.now() + (+e.dataset.waitend || 180000); if (m) { m.addEventListener('ended', () => { holdUntil = 1; }, { once: true }); m.addEventListener('error', () => { holdUntil = 1; }, { once: true }); } return; }
+        if (texts.has(e)) {
+          const sp = texts.get(e), need = cps ? sp.length * 1000 / cps : 0;
+          const n = cps ? Math.min(sp.length, Math.floor((now - cur) * cps / 1000)) : sp.length;
+          for (let k = 0; k < n; k++) if (!sp[k].classList.contains('on')) sp[k].classList.add('on');
+          if (n < sp.length) return;
+          cur += need; i++; continue;
+        }
+        if (e.dataset.hold) {
+          const ms = +e.dataset.hold + (+root.dataset.pimg || 0);
+          if (held !== e) {
+            held = e;
+            // картинка ещё грузится у этого игрока — не тратим её время, ждём
+            const pend = [...e.querySelectorAll('img')].some(im => !im.dataset.ok || !im.complete || !im.naturalWidth);
+            if (pend && now - cur < 1000) { e.dataset.pend = 1; }
+          }
+          if (e.dataset.pend) { const pend = [...e.querySelectorAll('img')].some(im => !im.dataset.ok || !im.complete || !im.naturalWidth); if (pend && now - cur < 55000) { cur = now; return; } delete e.dataset.pend; }
+          if (now - cur < ms) return;
+          cur += ms; if (items.slice(i + 1).some(x => x.matches('.mrow,.mgrp,.mw'))) e.style.display = 'none'; held = null; i++; continue;
+        }
+        if (e.dataset.waitend) {
+          const m = e.querySelector('audio,video');
+          if (waitEnd !== e) {
+            waitEnd = e; e.dataset.done = '';
+            if (m) {
+              const fin = () => { e.dataset.done = 1; };
+              m.addEventListener('ended', fin, { once: true }); m.addEventListener('error', fin, { once: true });
+              if (m.dataset.ok) playEl(m); else m.dataset.auto = 1;
+            } else e.dataset.done = 1;
+          }
+          if (!e.dataset.done && now - cur < (+e.dataset.waitend || 180000)) return;
+          cur = now; waitEnd = null; if (m) m.pause(); if (items.slice(i + 1).some(x => x.matches('.mrow,.mgrp,.mw'))) e.style.display = 'none'; i++; continue;
+        }
+        i++;
       }
       clearInterval(TW); TW = null;
     };
-    const step0 = step; const stepR = force => { step0(force); revealImgs(root); };
-    do stepR(true); while (TWS.n < skip && i < items.length);
-    if (i < items.length) TW = setInterval(stepR, 50);
+    const stepR = () => { step(); revealImgs(root); };
+    // перемотка до текущего момента без звука, дальше — вживую
+    const wasLive = live; stepR(); live = true;
+    if (!wasLive) items.forEach((e, k) => { if (k < i && !texts.has(e)) e.querySelectorAll('audio,video').forEach(m => { m.removeAttribute('data-auto'); }); });
+    if (i < items.length) TW = setInterval(stepR, 40);
   }
   // постепенное проявление картинок сверху вниз (настройка «Картинки сверху вниз»)
   function revealImgs(root) {
@@ -3242,8 +3269,8 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       if (im.complete && im.naturalWidth) go(); else if (!im.dataset.prw) { im.dataset.prw = 1; im.addEventListener('load', () => { if (!im.closest('.tw-hide')) go(); }, { once: true }); }
     });
   }
-  function pauseTypewriter(on) { on = !!on; if (on && !TWP) TWPAt = Date.now(); if (!on && TWP && TWshift) TWshift(Date.now() - TWPAt); TWP = on; }
   function stopTypewriter() { clearInterval(TW); TW = null; }
+  function pauseTypewriter(on) { on = !!on; if (on && !TWP) TWPAt = Date.now(); if (!on && TWP && TWshift) TWshift(Date.now() - TWPAt); TWP = on; }
 
   // ---------- таймер ----------
   let TIM = null;
@@ -3570,6 +3597,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       else pa = { kind: 'answer', label: 'Отвечает ' + (this.mem(S.answerer) || {}).name, sec: S.rules.think + S.rules.answer };
       const chars = Q.items.filter(i => i.type === 'text').reduce((n, i) => n + i.v.length, 0);
       const ms = (S.rules.speed > 0 ? chars / S.rules.speed * 1000 + 400 : 0) + G.seqHold(Q.items).reduce((a, g) => a + g + (S.rules.partialImg ? (+S.rules.partialT || 3) * 1000 : 0), 0);
+      S.readTot = ms;
       if (ms > 400 && pa && pa.buzz && S.rules.falseStart === false) { S.readUntil = Date.now() + ms; S.afterRead = null; S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer(pa.kind, pa.label, pa.sec + Math.round(ms / 1000)); }
       else if (ms > 400) { S.readUntil = Date.now() + ms; S.afterRead = pa; }
       else if (pa) { if (pa.buzz) { S.buzz.open = true; S.buzz.t0 = Date.now(); } this.startTimer(pa.kind, pa.label, pa.sec); }
@@ -3789,7 +3817,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
         chooser: S.chooser, rules: S.rules, paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
         buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong, pass: S.buzz.pass || [] },
         timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused, kind: S.timer.kind } : null,
-        readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now() } : null,
+        readHold: S.v === 'question' && !!S.readHold, read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now(), tot: S.readTot || 0 } : null, readLeft: S.v === 'question' && S.readHold ? S.readHold : null,
         roundKeys: this.roundKeys().length, histN: S.hist.length, delN: (S.deleted || []).filter(x => +(x.q || x.t).split('.')[0] === S.round).length,
         appeal: S.appeal ? { id: S.appeal.id, voters: S.appeal.voters, n: Object.keys(S.appeal.votes).length, voted: Object.keys(S.appeal.votes) } : null,
       };
@@ -3897,7 +3925,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       switch (d.k) {
         case 'welcome': this.chat = d.chat || []; this.drawChat(); if (d.id) this.cid = d.id; break;
         case 'state': {
-          const first = !this.P; const prev = this.P; this.P = d.P; this.X = d.X;
+          const first = !this.P; const prev = this.P; this.P = d.P; this.X = d.X; this.Pat = Date.now();
           if (first && (this.isHost || this.isAdmin)) this.setTab('host');
           if (prev && prev.v !== d.P.v && d.P.v === 'question') this.falseUntil = 0;
           this.paint(); break;
@@ -3938,8 +3966,8 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
         const st = $('#stage'); st.innerHTML = h; st.scrollTop = 0; st.dataset.v = P.v;
         if (P.v === 'question' && P.rules.partialImg) st.dataset.pimg = (+P.rules.partialT || 3) * 1000; else delete st.dataset.pimg;
         const twKey = P.v === 'question' && P.head ? P.head.theme + '|' + P.head.price + '|' + (P.round && P.round.i) : null;
-        if (P.v === 'question' && ((P.read && P.read.rem > 0) || (P.readHold && twKey === this.twKey) || (twKey !== this.twKey && st.querySelector('[data-hold],[data-waitend]')))) G.typewrite(st, P.rules.speed || 100000, twKey);
-        else { const gs = [...st.querySelectorAll('[data-hold],[data-waitend]')]; gs.forEach(e => { e.style.display = 'none'; }); }
+        if (P.v === 'question' && (P.read || P.readLeft != null)) { const left = P.read ? (P.paused ? P.read.rem : P.read.rem - (Date.now() - (this.Pat || Date.now()))) : P.readLeft, tot = P.read ? P.read.tot : (this.readTot || left); this.readTot = tot; G.typewrite(st, P.rules.speed, twKey, Math.max(0, tot - left)); }
+        else if (P.v === 'question' && st.querySelector('[data-hold],[data-waitend]')) G.typewrite(st, 0, twKey, 1e9);
         this.twKey = twKey;
         G.revealImgs(st);
         G.fillMedia();
