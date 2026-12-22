@@ -3648,7 +3648,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
           case 'delt': need(host); if (S.v === 'board') { S.delThemes = S.delThemes || {}; const tk = `${S.round}.${+d.t}`; S.delThemes[tk] = 1; (S.deleted = S.deleted || []).push({ t: tk });
             this.R().themes[+d.t].qs.forEach((_, qi) => { const key = `${S.round}.${+d.t}.${qi}`; if (!S.played[key]) { S.played[key] = 1; S.deleted.push({ q: key }); } }); this.toBoard(); } return;
           case 'undel': need(host); { const keep = []; for (const x of (S.deleted || [])) { const r = +(x.q || x.t).split('.')[0]; if (r !== S.round) { keep.push(x); continue; } if (x.q) delete S.played[x.q]; if (x.t) delete S.delThemes[x.t]; } S.deleted = keep; } if (S.v === 'roundEnd') S.v = 'board'; this.toBoard(); return;
-          case 'next': need(host); if (S.v === 'question' || S.v === 'answer') this.toBoard(); else if (['special', 'stakes'].includes(S.v)) this.showQuestion(); else if (S.v === 'roundIntro') this.toBoard(); else if (S.v === 'roundEnd' || S.v === 'lobby') this.goRound(S.v === 'lobby' ? 0 : S.round + 1); else break; return;
+          case 'next': need(host); if (S.v === 'question') this.reveal(); else if (S.v === 'answer') this.next(); else if (['special', 'stakes'].includes(S.v)) this.showQuestion(); else if (S.v === 'roundIntro') this.toBoard(); else if (S.v === 'roundEnd' || S.v === 'lobby') this.goRound(S.v === 'lobby' ? 0 : S.round + 1); else break; return;
           case 'reset': need(owner || host); Object.assign(S, { v: 'lobby', round: 0, played: {}, chooser: null, cur: null, hist: [], timer: null }); S.members.forEach(m => { m.score = 0; m.st = { r: 0, w: 0, first: 0, rt: 0, rn: 0, best: 0 }; }); break;
           case 'bid': need(host); this.bid(id, d.v); return;
           case 'give_cat': need(host); this.giveCat(id, d.to); return;
@@ -3996,7 +3996,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       const players = P.members.filter(m => m.role === 'player');
       let h = '';
       if (!host && this.isAdmin) h += `<div class="note">Вы создатель комнаты${R.auto ? ' — играет автоведущий' : ''}. Здесь пауза, игроки и настройки.</div>`;
-      if (host) h += `<div class="note">⌨ Стрелка → — дальше / пропустить вопрос</div>`;
+      if (host) h += `<div class="note">⌨ Стрелка → — дальше: вопрос → ответ → табло</div>`;
       h += `<div class="btns">${B('pause', P.paused ? '▶ Продолжить' : '⏸ Пауза', P.paused ? 'warn' : 'sec')}${host ? B('undo', '↩ Отменить начисление', 'sec', P.histN ? '' : 'disabled') : ''}${B('msg', '📢 Всем')}${host ? B('replay', '🔁 Медиа') : ''}</div>`;
       if (host || R.auto) h += `<div class="row">Раунд: <select data-c="round">${P.rounds.map((r, i) => `<option value="${i}" ${P.round && i === P.round.i && v !== 'lobby' ? 'selected' : ''}>${i + 1}. ${esc(r)}</option>`).join('')}</select></div>`;
       if (v === 'lobby') h += `<div class="btns">${B('start', '▶ Начать игру', 'ok big', players.length ? '' : 'disabled')}</div><div class="note">${players.length ? 'Игроков: ' + players.length : 'Ждём хотя бы одного игрока'}. Режим: ${R.auto ? '🤖 автоведущий (ответы проверяет компьютер)' : '🎤 живой ведущий'}. Поменять — в «Настройках» ниже.</div>`;

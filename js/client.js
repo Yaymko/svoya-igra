@@ -280,7 +280,7 @@
       const players = P.members.filter(m => m.role === 'player');
       let h = '';
       if (!host && this.isAdmin) h += `<div class="note">Вы создатель комнаты${R.auto ? ' — играет автоведущий' : ''}. Здесь пауза, игроки и настройки.</div>`;
-      if (host) h += `<div class="note">⌨ Стрелка → — дальше / пропустить вопрос</div>`;
+      if (host) h += `<div class="note">⌨ Стрелка → — дальше: вопрос → ответ → табло</div>`;
       h += `<div class="btns">${B('pause', P.paused ? '▶ Продолжить' : '⏸ Пауза', P.paused ? 'warn' : 'sec')}${host ? B('undo', '↩ Отменить начисление', 'sec', P.histN ? '' : 'disabled') : ''}${B('msg', '📢 Всем')}${host ? B('replay', '🔁 Медиа') : ''}</div>`;
       if (host || R.auto) h += `<div class="row">Раунд: <select data-c="round">${P.rounds.map((r, i) => `<option value="${i}" ${P.round && i === P.round.i && v !== 'lobby' ? 'selected' : ''}>${i + 1}. ${esc(r)}</option>`).join('')}</select></div>`;
       if (v === 'lobby') h += `<div class="btns">${B('start', '▶ Начать игру', 'ok big', players.length ? '' : 'disabled')}</div><div class="note">${players.length ? 'Игроков: ' + players.length : 'Ждём хотя бы одного игрока'}. Режим: ${R.auto ? '🤖 автоведущий (ответы проверяет компьютер)' : '🎤 живой ведущий'}. Поменять — в «Настройках» ниже.</div>`;
