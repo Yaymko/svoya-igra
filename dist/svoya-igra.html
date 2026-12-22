@@ -3815,7 +3815,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       if (S.buzz.order.length === 1) { m.st.first++; m.st.rt += Date.now() - S.buzz.t0; m.st.rn++; }
       const win = +S.rules.buzzWin || 0;
       if (win > 0 && !S.answerer) { if (S.buzz.order.length === 1) setTimeout(() => this.pickBuzz(), win); this.commit(); return; }
-      if (!S.answerer) { this.holdRead(); S.answerer = id; S.buzz.open = false; this.startTimer('answer', 'Отвечает ' + m.name, S.rules.answer); for (const l of this.links.values()) l.send({ k: 'sfx', s: 'buzz' }); }
+      if (!S.answerer) { this.holdRead(); this.keepThink(); S.answerer = id; S.buzz.open = false; this.startTimer('answer', 'Отвечает ' + m.name, S.rules.answer); for (const l of this.links.values()) l.send({ k: 'sfx', s: 'buzz' }); }
       this.commit();
     }
     pass(id) {
@@ -3831,11 +3831,13 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       if (this.players().filter(p => this.online(p)).every(p => out.has(p.id))) { this.reveal(true); return true; }
       return false;
     }
+    // запоминаем, сколько оставалось на раздумье, — после неверного ответа время идёт дальше с того же места
+    keepThink() { const S = this.S, T = S.timer; if (T && T.kind === 'think' && !T.done) S.buzz.left = S.paused ? T.rem : Math.max(0, T.end - Date.now()); }
     holdRead() { const S = this.S; if (S.readUntil && !S.paused) { S.readHold = Math.max(0, S.readUntil - Date.now()); S.readUntil = null; } }
     pickBuzz() {
       const S = this.S; if (S.v !== 'question' || S.answerer || !S.buzz.order.length) return;
       const cand = S.buzz.order.filter(i => !S.buzz.wrong.includes(i)); const id = cand[Math.floor(Math.random() * cand.length)]; if (!id) return;
-      const m = this.mem(id); this.holdRead(); S.answerer = id; S.buzz.open = false; this.startTimer('answer', 'Отвечает ' + m.name, S.rules.answer);
+      const m = this.mem(id); this.holdRead(); this.keepThink(); S.answerer = id; S.buzz.open = false; this.startTimer('answer', 'Отвечает ' + m.name, S.rules.answer);
       if (cand.length > 1) this.sys(`🔔 Нажали почти одновременно: ${cand.map(i => this.mem(i).name).join(', ')} — отвечает ${m.name}`);
       for (const l of this.links.values()) l.send({ k: 'sfx', s: 'buzz' }); this.commit();
     }
@@ -3887,7 +3889,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
           S.buzz.wrong.push(id); S.buzz.order = []; S.answerer = null; if (S.readHold) { S.readUntil = Date.now() + S.readHold; S.readHold = 0; }
           const rest = this.players().filter(p => this.online(p) && !S.buzz.wrong.includes(p.id) && !(S.buzz.pass || []).includes(p.id));
           if (!rest.length) { this.reveal(true); return; }
-          S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer('think', 'На раздумье', Math.max(5, Math.round(S.rules.think / 2)));
+          S.buzz.open = true; S.buzz.t0 = Date.now(); if (S.buzz.left != null) { const sec = Math.max(3, S.buzz.left / 1000); this.startTimer('think', 'На раздумье', sec); } else if (!S.readUntil) this.startTimer('think', 'На раздумье', S.rules.think); else S.timer = null;
         } else { this.reveal(true); return; }
       }
       this.commit();
