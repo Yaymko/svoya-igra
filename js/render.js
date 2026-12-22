@@ -10,9 +10,11 @@
     G.$$('[data-key]').forEach(el => {
       const u = MEDIA[el.dataset.key]; if (!u || el.dataset.ok) return;
       el.dataset.ok = 1; el.src = u; if (el.tagName === 'AUDIO' || el.tagName === 'VIDEO') { el.volume = G.SND.vol; el.muted = !!G.SND.muted; } el.closest('.ld') && el.closest('.ld').classList.remove('ld');
-      if ((el.tagName === 'AUDIO' || el.tagName === 'VIDEO') && el.dataset.auto && !el.closest('.tw-hide')) playEl(el);
+      if ((el.tagName === 'AUDIO' || el.tagName === 'VIDEO') && el.dataset.auto && !el.closest('.tw-hide') && !(el.closest('[data-hold],[data-waitend]') || {}).style?.display) playEl(el);
     });
   }
+  document.addEventListener('timeupdate', e => { const m = e.target, b = m.parentElement && m.parentElement.querySelector('.abar i'); if (b && m.duration) b.style.width = (m.currentTime / m.duration * 100) + '%'; }, true);
+  document.addEventListener('ended', e => { const b = e.target.parentElement && e.target.parentElement.querySelector('.abar i'); if (b) b.style.width = '100%'; }, true);
   function playEl(m) { m.muted = !!G.SND.muted; m.volume = G.SND.vol; m.play().catch(() => soundTip()); }
   function soundTip() {
     if (soundTipShown || G.$('#soundtip')) return; soundTipShown = true;
@@ -31,8 +33,8 @@
     const a = auto ? 'data-auto="1"' : '';
     const ld = it.key && !MEDIA[it.key] ? ' ld' : '';
     if (it.type === 'image') return `<div class="mw${ld}"><img class="m" ${src} alt=""></div>`;
-    if (it.type === 'audio') return `<div class="mw aud${ld}"><div class="note">🎵</div><audio class="m" ${src} ${a} controls></audio></div>`;
-    if (it.type === 'video') return `<div class="mw${ld}"><video class="m" ${src} ${a} playsinline controls></video></div>`;
+    if (it.type === 'audio') return `<div class="mw aud${ld}"><div class="note">🎵</div><audio class="m" ${src} ${a} ${auto ? '' : 'controls'}></audio>${auto ? '<div class="abar"><i></i></div>' : ''}</div>`;
+    if (it.type === 'video') return `<div class="mw${ld}"><video class="m" ${src} ${a} playsinline ${auto ? '' : 'controls'}></video>${auto ? '<div class="abar"><i></i></div>' : ''}</div>`;
     if (it.type === 'html') return `<div class="mw${ld}"><iframe class="m" ${src} sandbox="allow-scripts"></iframe></div>`;
     return `<div class="qtext">${esc(it.v)}</div>`;
   }
@@ -168,7 +170,7 @@
         if (texts.has(e)) { const full = texts.get(e); const d = Math.min(add, full.length - pos); pos += d; add -= d; TWS.n += d; e.textContent = full.slice(0, pos); if (pos < full.length) return; pos = 0; }
         i++;
         if (e.dataset.hold) { held = e; holdUntil = Date.now() + (+e.dataset.hold); return; }
-        if (e.dataset.waitend) { const m = e.querySelector('audio,video'); held = null; holdUntil = Date.now() + (+e.dataset.waitend || 180000); if (m) { m.addEventListener('ended', () => { holdUntil = 1; }, { once: true }); m.addEventListener('error', () => { holdUntil = 1; }, { once: true }); } return; }
+        if (e.dataset.waitend) { const m = e.querySelector('audio,video'); held = e; holdUntil = Date.now() + (+e.dataset.waitend || 180000); if (m) { m.addEventListener('ended', () => { holdUntil = 1; }, { once: true }); m.addEventListener('error', () => { holdUntil = 1; }, { once: true }); } return; }
       }
       clearInterval(TW); TW = null;
     };

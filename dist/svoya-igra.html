@@ -183,6 +183,7 @@ details{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}summary
 .answers .sj{display:flex;gap:6px}.answers .sj button{min-height:34px;min-width:44px;padding:2px 10px;font-weight:700}
 .jdlg .jrow.jz{grid-template-columns:1fr}.mkb.z:not(.warn){color:#ffd27a}
 .volpop{position:fixed;z-index:60;background:var(--panel,#1d2236);border:1px solid #ffffff22;border-radius:12px;padding:12px 14px;width:260px;box-shadow:0 10px 40px #0009;display:flex;flex-direction:column;gap:10px;font-size:14px}.volpop[hidden]{display:none}.volpop label{display:flex;flex-direction:column;gap:4px}.volpop label b{float:right;font-weight:600;color:var(--dim)}.volpop label.chk{flex-direction:row;align-items:center;gap:8px}.volpop input[type=range]{width:100%}
+.abar{width:min(320px,80vw);height:6px;border-radius:3px;background:#ffffff22;overflow:hidden;margin-top:6px}.abar i{display:block;height:100%;width:0;background:var(--gold,#f5c542);transition:width .25s linear}video.m+.abar{width:min(640px,90%)}
 </style>
 </head>
 <body>
@@ -3053,9 +3054,11 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
     G.$$('[data-key]').forEach(el => {
       const u = MEDIA[el.dataset.key]; if (!u || el.dataset.ok) return;
       el.dataset.ok = 1; el.src = u; if (el.tagName === 'AUDIO' || el.tagName === 'VIDEO') { el.volume = G.SND.vol; el.muted = !!G.SND.muted; } el.closest('.ld') && el.closest('.ld').classList.remove('ld');
-      if ((el.tagName === 'AUDIO' || el.tagName === 'VIDEO') && el.dataset.auto && !el.closest('.tw-hide')) playEl(el);
+      if ((el.tagName === 'AUDIO' || el.tagName === 'VIDEO') && el.dataset.auto && !el.closest('.tw-hide') && !(el.closest('[data-hold],[data-waitend]') || {}).style?.display) playEl(el);
     });
   }
+  document.addEventListener('timeupdate', e => { const m = e.target, b = m.parentElement && m.parentElement.querySelector('.abar i'); if (b && m.duration) b.style.width = (m.currentTime / m.duration * 100) + '%'; }, true);
+  document.addEventListener('ended', e => { const b = e.target.parentElement && e.target.parentElement.querySelector('.abar i'); if (b) b.style.width = '100%'; }, true);
   function playEl(m) { m.muted = !!G.SND.muted; m.volume = G.SND.vol; m.play().catch(() => soundTip()); }
   function soundTip() {
     if (soundTipShown || G.$('#soundtip')) return; soundTipShown = true;
@@ -3074,8 +3077,8 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
     const a = auto ? 'data-auto="1"' : '';
     const ld = it.key && !MEDIA[it.key] ? ' ld' : '';
     if (it.type === 'image') return `<div class="mw${ld}"><img class="m" ${src} alt=""></div>`;
-    if (it.type === 'audio') return `<div class="mw aud${ld}"><div class="note">🎵</div><audio class="m" ${src} ${a} controls></audio></div>`;
-    if (it.type === 'video') return `<div class="mw${ld}"><video class="m" ${src} ${a} playsinline controls></video></div>`;
+    if (it.type === 'audio') return `<div class="mw aud${ld}"><div class="note">🎵</div><audio class="m" ${src} ${a} ${auto ? '' : 'controls'}></audio>${auto ? '<div class="abar"><i></i></div>' : ''}</div>`;
+    if (it.type === 'video') return `<div class="mw${ld}"><video class="m" ${src} ${a} playsinline ${auto ? '' : 'controls'}></video>${auto ? '<div class="abar"><i></i></div>' : ''}</div>`;
     if (it.type === 'html') return `<div class="mw${ld}"><iframe class="m" ${src} sandbox="allow-scripts"></iframe></div>`;
     return `<div class="qtext">${esc(it.v)}</div>`;
   }
@@ -3211,7 +3214,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
         if (texts.has(e)) { const full = texts.get(e); const d = Math.min(add, full.length - pos); pos += d; add -= d; TWS.n += d; e.textContent = full.slice(0, pos); if (pos < full.length) return; pos = 0; }
         i++;
         if (e.dataset.hold) { held = e; holdUntil = Date.now() + (+e.dataset.hold); return; }
-        if (e.dataset.waitend) { const m = e.querySelector('audio,video'); held = null; holdUntil = Date.now() + (+e.dataset.waitend || 180000); if (m) { m.addEventListener('ended', () => { holdUntil = 1; }, { once: true }); m.addEventListener('error', () => { holdUntil = 1; }, { once: true }); } return; }
+        if (e.dataset.waitend) { const m = e.querySelector('audio,video'); held = e; holdUntil = Date.now() + (+e.dataset.waitend || 180000); if (m) { m.addEventListener('ended', () => { holdUntil = 1; }, { once: true }); m.addEventListener('error', () => { holdUntil = 1; }, { once: true }); } return; }
       }
       clearInterval(TW); TW = null;
     };
@@ -3909,7 +3912,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
         const st = $('#stage'); st.innerHTML = h; st.scrollTop = 0; st.dataset.v = P.v;
         const twKey = P.v === 'question' && P.head ? P.head.theme + '|' + P.head.price + '|' + (P.round && P.round.i) : null;
         if (P.v === 'question' && ((P.read && P.read.rem > 0) || (P.readHold && twKey === this.twKey) || (twKey !== this.twKey && st.querySelector('[data-hold],[data-waitend]')))) G.typewrite(st, P.rules.speed || 100000, twKey);
-        else st.querySelectorAll('[data-hold]').forEach(e => { e.style.display = 'none'; });
+        else { const gs = [...st.querySelectorAll('[data-hold],[data-waitend]')]; gs.forEach(e => { e.style.display = 'none'; }); }
         this.twKey = twKey;
         G.fillMedia();
       }

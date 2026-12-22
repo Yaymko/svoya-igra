@@ -3,7 +3,7 @@
 import pathlib, re
 root = pathlib.Path(__file__).resolve().parent.parent
 html = (root / 'index.html').read_text(encoding='utf-8')
-html = html.replace('<link rel="stylesheet" href="css/style.css?v=14">', '<style>' + (root / 'css/style.css').read_text(encoding='utf-8') + '</style>')
+html = html.replace('<link rel="stylesheet" href="css/style.css?v=15">', '<style>' + (root / 'css/style.css').read_text(encoding='utf-8') + '</style>')
 def inline(m):
     src = (root / m.group(1).split('?')[0]).read_text(encoding='utf-8').replace('</script', '<\\/script')
     return '<script>' + src + '</script>'
