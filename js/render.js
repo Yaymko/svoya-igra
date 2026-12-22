@@ -81,7 +81,7 @@
           <p class="dim">${P.rounds.length} раунд(а) · ${P.rules.auto ? '🤖 автоведущий' : '🎤 ведущий: ' + esc(sh ? sh.name : 'ещё нет')}</p></div>
           <div class="seats">${pl.map(m => `<div class="seat">${av(P, m.id)}<b>${esc(m.name)}</b>${m.online ? '' : '<small>не в сети</small>'}</div>`).join('') || '<div class="dim">Ждём игроков…</div>'}</div>
           ${sp.length ? `<p class="dim">Зрители: ${sp.map(m => esc(m.name)).join(', ')}</p>` : ''}
-          <div class="invite-hint">Позовите друзей: кнопка <b>🔗 Пригласить</b> вверху — ссылка и QR-код. Код комнаты <b class="code">${esc(P.code)}</b></div></div>`;
+          ${G.TV ? `<div class="tvqr"><div class="qr">${qrSVG(location.href.split('#')[0].split('?')[0] + '#' + P.code)}</div><div><div class="sub">Наведите камеру телефона или введите код на сайте</div><div class="code big">${esc(P.code)}</div></div></div>` : `<div class="invite-hint">Позовите друзей: кнопка <b>🔗 Пригласить</b> вверху — ссылка и QR-код. Код комнаты <b class="code">${esc(P.code)}</b></div>`}</div>`;
       }
       case 'roundIntro': return `<div class="intro"><div class="rnum">Раунд ${P.round.i + 1} из ${P.round.n}</div><h1>${esc(P.round.name)}</h1><div class="tlist">${P.round.themes.map(t => `<span>${esc(t)}</span>`).join('')}</div></div>`;
       case 'roundEnd': return `<div class="intro"><h1>Раунд «${esc(P.round.name)}» окончен</h1>${standings(P)}</div>`;

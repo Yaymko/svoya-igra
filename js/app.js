@@ -104,9 +104,9 @@
     setTimeout(() => client.invite(), 600);
   }
 
-  function startPlayer(code, pr, role) {
+  function startPlayer(code, pr, role, ownCid) {
     location.hash = code;
-    let client;
+    let client; const cid = ownCid || G.cid;
     const net = new G.ClientNet(code, cid, {
       status: t => client.status(t),
       open: mode => { client.setNet(mode); client.resendHello(); },
@@ -119,6 +119,13 @@
   }
 
   if (typeof Peer === 'undefined' || typeof mqtt === 'undefined') document.body.innerHTML = '<div class="landing"><div class="card"><h1>Не загрузились библиотеки</h1><p>Обновите страницу.</p></div></div>';
+  else if (URLP.get('tv') && (location.hash || '').length > 3) {
+    // режим «телевизор»: большой экран без кнопок, отдельный id, чтобы не мешать ведущему в соседней вкладке
+    const code = location.hash.replace('#', '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    let tcid = sessionStorage.getItem('si-tv-cid'); if (!tcid) { tcid = 'tv' + G.uid(10); sessionStorage.setItem('si-tv-cid', tcid); }
+    document.documentElement.classList.add('tv'); G.TV = true;
+    startPlayer(code, { name: '📺 Экран', avatar: '📺', color: '#3a3f66' }, 'spectator', tcid);
+  }
   else landing();
   Object.assign(G, { startHost, startPlayer, cid });
 })();

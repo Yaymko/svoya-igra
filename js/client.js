@@ -417,11 +417,16 @@
       location.href = location.pathname + location.search;
     }
     inviteUrl() { return location.href.split('#')[0].split('?')[0] + (location.search.includes('peerhost') || location.search.includes('relay') ? location.search : '') + '#' + this.code; }
+    tvUrl() { const base = location.href.split('#')[0].split('?')[0], q = new URLSearchParams(location.search); q.delete('tv'); const qs = q.toString(); return base + '?tv=1' + (qs ? '&' + qs : '') + '#' + this.code; }
     invite() {
       const url = this.inviteUrl();
       const m = G.modal(`<h3>Позовите друзей</h3><div class="qr">${G.qrSVG(url)}</div><div class="code big">${esc(this.code)}</div>
         <div class="row"><input id="inv" value="${esc(url)}" readonly><button class="ok" id="invc">Копировать</button></div>
-        <p class="dim">Откройте ссылку на телефоне или компьютере, введите имя — и вы в игре. Код можно ввести и вручную на главной странице.</p>`);
+        <p class="dim">Откройте ссылку на телефоне или компьютере, введите имя — и вы в игре. Код можно ввести и вручную на главной странице.</p>
+        <h4>📺 Режим «телевизор»</h4><p class="dim small">Большой экран без кнопок — табло, вопросы и счёт. Откройте на телевизоре или проекторе (F11 — во весь экран).</p>
+        <div class="btns"><button class="sec" id="tvc">📋 Ссылка для ТВ</button><button class="sec" id="tvo">📺 Открыть здесь в новой вкладке</button></div>`);
+      m.querySelector('#tvc').onclick = async () => { try { await navigator.clipboard.writeText(this.tvUrl()); G.toast('Ссылка для ТВ скопирована'); } catch (e) { prompt('Ссылка для ТВ:', this.tvUrl()); } };
+      m.querySelector('#tvo').onclick = () => window.open(this.tvUrl(), '_blank');
       m.querySelector('#invc').onclick = async () => { try { await navigator.clipboard.writeText(url); G.toast('Ссылка скопирована'); } catch (e) { m.querySelector('#inv').select(); document.execCommand('copy'); G.toast('Ссылка скопирована'); } };
     }
     menu() {

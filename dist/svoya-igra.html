@@ -360,6 +360,34 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;border-radiu
 .stlast div{display:flex;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}.stlast span:first-child{color:var(--dim)}
 .landbtns{justify-content:center}
 @media(max-width:600px){.stgrid{grid-template-columns:repeat(2,1fr)}}
+
+/* ===== режим «телевизор» ===== */
+html.tv #side,html.tv #actions,html.tv #b-invite,html.tv #b-side,html.tv #b-exit,html.tv #b-menu,html.tv .tb:not(#b-mute),html.tv #jdlg,html.tv .chip{display:none!important}
+html.tv #top{min-height:64px;padding:10px 28px;background:transparent;border:0;backdrop-filter:none}
+html.tv #top .brand{font-size:28px}
+html.tv #stage{padding:28px 40px;gap:16px}
+html.tv .qtext{font-size:clamp(30px,3.6vw,64px)}
+html.tv .head{font-size:24px}.tv .head b{font-size:26px}
+html.tv .board{max-width:none;gap:12px}
+html.tv .board .th{font-size:clamp(16px,1.6vw,28px);padding:14px 18px}
+html.tv .board .cell{font-size:clamp(22px,3vw,52px);min-height:clamp(52px,9vh,110px)}
+html.tv #sline{font-size:clamp(20px,2vw,34px)}
+html.tv #players{gap:16px;padding:14px 20px 22px}
+html.tv .pc{padding:10px 22px 10px 10px;border-radius:24px;min-width:180px}
+html.tv .pc .av{width:64px;height:64px;font-size:36px}
+html.tv .pc .pn b{font-size:20px;max-width:220px}html.tv .pc .sc{font-size:34px}
+html.tv #timer{height:36px;margin:0 40px 6px}html.tv #timer span{font-size:18px;line-height:36px}
+html.tv .answer{font-size:clamp(36px,5vw,80px)}
+html.tv .opt{font-size:clamp(22px,2.4vw,40px)}
+html.tv img.m,html.tv video.m{max-height:min(66vh,max(200px,calc(100vh - 330px)))}
+html.tv .intro h1{font-size:clamp(44px,7vw,110px)}
+html.tv body{cursor:none}
+.tvqr{display:flex;align-items:center;gap:28px;background:var(--surf);border:1px solid var(--line);border-radius:24px;padding:18px 28px}.tvqr .qr{width:220px}.tvqr .code.big{font-size:64px}
+html.tv .board .cell{min-height:clamp(40px,7vh,100px)}html.tv .board .th{padding:8px 16px}
+html.tv .lobby{gap:10px}html.tv .lobby .logo img{max-height:24vh}html.tv .lobby h1{font-size:clamp(28px,3.4vw,56px)}
+html.tv .seats .seat{padding:8px 14px}
+html.tv .lobby .logo img{max-height:18vh}html.tv .tvqr{padding:12px 22px;gap:22px}html.tv .tvqr .qr{width:150px;padding:6px}html.tv .tvqr .code.big{font-size:52px}
+@media (max-height:960px){html.tv .lobby .logo img{max-height:11vh}html.tv .lobby{gap:6px}}
 </style>
 </head>
 <body>
@@ -3303,7 +3331,7 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
           <p class="dim">${P.rounds.length} раунд(а) · ${P.rules.auto ? '🤖 автоведущий' : '🎤 ведущий: ' + esc(sh ? sh.name : 'ещё нет')}</p></div>
           <div class="seats">${pl.map(m => `<div class="seat">${av(P, m.id)}<b>${esc(m.name)}</b>${m.online ? '' : '<small>не в сети</small>'}</div>`).join('') || '<div class="dim">Ждём игроков…</div>'}</div>
           ${sp.length ? `<p class="dim">Зрители: ${sp.map(m => esc(m.name)).join(', ')}</p>` : ''}
-          <div class="invite-hint">Позовите друзей: кнопка <b>🔗 Пригласить</b> вверху — ссылка и QR-код. Код комнаты <b class="code">${esc(P.code)}</b></div></div>`;
+          ${G.TV ? `<div class="tvqr"><div class="qr">${qrSVG(location.href.split('#')[0].split('?')[0] + '#' + P.code)}</div><div><div class="sub">Наведите камеру телефона или введите код на сайте</div><div class="code big">${esc(P.code)}</div></div></div>` : `<div class="invite-hint">Позовите друзей: кнопка <b>🔗 Пригласить</b> вверху — ссылка и QR-код. Код комнаты <b class="code">${esc(P.code)}</b></div>`}</div>`;
       }
       case 'roundIntro': return `<div class="intro"><div class="rnum">Раунд ${P.round.i + 1} из ${P.round.n}</div><h1>${esc(P.round.name)}</h1><div class="tlist">${P.round.themes.map(t => `<span>${esc(t)}</span>`).join('')}</div></div>`;
       case 'roundEnd': return `<div class="intro"><h1>Раунд «${esc(P.round.name)}» окончен</h1>${standings(P)}</div>`;
@@ -4800,11 +4828,16 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
       location.href = location.pathname + location.search;
     }
     inviteUrl() { return location.href.split('#')[0].split('?')[0] + (location.search.includes('peerhost') || location.search.includes('relay') ? location.search : '') + '#' + this.code; }
+    tvUrl() { const base = location.href.split('#')[0].split('?')[0], q = new URLSearchParams(location.search); q.delete('tv'); const qs = q.toString(); return base + '?tv=1' + (qs ? '&' + qs : '') + '#' + this.code; }
     invite() {
       const url = this.inviteUrl();
       const m = G.modal(`<h3>Позовите друзей</h3><div class="qr">${G.qrSVG(url)}</div><div class="code big">${esc(this.code)}</div>
         <div class="row"><input id="inv" value="${esc(url)}" readonly><button class="ok" id="invc">Копировать</button></div>
-        <p class="dim">Откройте ссылку на телефоне или компьютере, введите имя — и вы в игре. Код можно ввести и вручную на главной странице.</p>`);
+        <p class="dim">Откройте ссылку на телефоне или компьютере, введите имя — и вы в игре. Код можно ввести и вручную на главной странице.</p>
+        <h4>📺 Режим «телевизор»</h4><p class="dim small">Большой экран без кнопок — табло, вопросы и счёт. Откройте на телевизоре или проекторе (F11 — во весь экран).</p>
+        <div class="btns"><button class="sec" id="tvc">📋 Ссылка для ТВ</button><button class="sec" id="tvo">📺 Открыть здесь в новой вкладке</button></div>`);
+      m.querySelector('#tvc').onclick = async () => { try { await navigator.clipboard.writeText(this.tvUrl()); G.toast('Ссылка для ТВ скопирована'); } catch (e) { prompt('Ссылка для ТВ:', this.tvUrl()); } };
+      m.querySelector('#tvo').onclick = () => window.open(this.tvUrl(), '_blank');
       m.querySelector('#invc').onclick = async () => { try { await navigator.clipboard.writeText(url); G.toast('Ссылка скопирована'); } catch (e) { m.querySelector('#inv').select(); document.execCommand('copy'); G.toast('Ссылка скопирована'); } };
     }
     menu() {
@@ -4943,9 +4976,9 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
     setTimeout(() => client.invite(), 600);
   }
 
-  function startPlayer(code, pr, role) {
+  function startPlayer(code, pr, role, ownCid) {
     location.hash = code;
-    let client;
+    let client; const cid = ownCid || G.cid;
     const net = new G.ClientNet(code, cid, {
       status: t => client.status(t),
       open: mode => { client.setNet(mode); client.resendHello(); },
@@ -4958,6 +4991,13 @@ Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, 
   }
 
   if (typeof Peer === 'undefined' || typeof mqtt === 'undefined') document.body.innerHTML = '<div class="landing"><div class="card"><h1>Не загрузились библиотеки</h1><p>Обновите страницу.</p></div></div>';
+  else if (URLP.get('tv') && (location.hash || '').length > 3) {
+    // режим «телевизор»: большой экран без кнопок, отдельный id, чтобы не мешать ведущему в соседней вкладке
+    const code = location.hash.replace('#', '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    let tcid = sessionStorage.getItem('si-tv-cid'); if (!tcid) { tcid = 'tv' + G.uid(10); sessionStorage.setItem('si-tv-cid', tcid); }
+    document.documentElement.classList.add('tv'); G.TV = true;
+    startPlayer(code, { name: '📺 Экран', avatar: '📺', color: '#3a3f66' }, 'spectator', tcid);
+  }
   else landing();
   Object.assign(G, { startHost, startPlayer, cid });
 })();

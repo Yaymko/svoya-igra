@@ -169,3 +169,31 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;border-radiu
 .stlast div{display:flex;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}.stlast span:first-child{color:var(--dim)}
 .landbtns{justify-content:center}
 @media(max-width:600px){.stgrid{grid-template-columns:repeat(2,1fr)}}
+
+/* ===== режим «телевизор» ===== */
+html.tv #side,html.tv #actions,html.tv #b-invite,html.tv #b-side,html.tv #b-exit,html.tv #b-menu,html.tv .tb:not(#b-mute),html.tv #jdlg,html.tv .chip{display:none!important}
+html.tv #top{min-height:64px;padding:10px 28px;background:transparent;border:0;backdrop-filter:none}
+html.tv #top .brand{font-size:28px}
+html.tv #stage{padding:28px 40px;gap:16px}
+html.tv .qtext{font-size:clamp(30px,3.6vw,64px)}
+html.tv .head{font-size:24px}.tv .head b{font-size:26px}
+html.tv .board{max-width:none;gap:12px}
+html.tv .board .th{font-size:clamp(16px,1.6vw,28px);padding:14px 18px}
+html.tv .board .cell{font-size:clamp(22px,3vw,52px);min-height:clamp(52px,9vh,110px)}
+html.tv #sline{font-size:clamp(20px,2vw,34px)}
+html.tv #players{gap:16px;padding:14px 20px 22px}
+html.tv .pc{padding:10px 22px 10px 10px;border-radius:24px;min-width:180px}
+html.tv .pc .av{width:64px;height:64px;font-size:36px}
+html.tv .pc .pn b{font-size:20px;max-width:220px}html.tv .pc .sc{font-size:34px}
+html.tv #timer{height:36px;margin:0 40px 6px}html.tv #timer span{font-size:18px;line-height:36px}
+html.tv .answer{font-size:clamp(36px,5vw,80px)}
+html.tv .opt{font-size:clamp(22px,2.4vw,40px)}
+html.tv img.m,html.tv video.m{max-height:min(66vh,max(200px,calc(100vh - 330px)))}
+html.tv .intro h1{font-size:clamp(44px,7vw,110px)}
+html.tv body{cursor:none}
+.tvqr{display:flex;align-items:center;gap:28px;background:var(--surf);border:1px solid var(--line);border-radius:24px;padding:18px 28px}.tvqr .qr{width:220px}.tvqr .code.big{font-size:64px}
+html.tv .board .cell{min-height:clamp(40px,7vh,100px)}html.tv .board .th{padding:8px 16px}
+html.tv .lobby{gap:10px}html.tv .lobby .logo img{max-height:24vh}html.tv .lobby h1{font-size:clamp(28px,3.4vw,56px)}
+html.tv .seats .seat{padding:8px 14px}
+html.tv .lobby .logo img{max-height:18vh}html.tv .tvqr{padding:12px 22px;gap:22px}html.tv .tvqr .qr{width:150px;padding:6px}html.tv .tvqr .code.big{font-size:52px}
+@media (max-height:960px){html.tv .lobby .logo img{max-height:11vh}html.tv .lobby{gap:6px}}
