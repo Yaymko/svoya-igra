@@ -35,11 +35,13 @@
         pop = document.createElement('div'); pop.id = 'volpop'; pop.className = 'volpop';
         pop.innerHTML = `<label>🎵 Музыка и видео <b id="vv">${Math.round(SND.vol * 100)}%</b><input type="range" min="0" max="100" value="${Math.round(SND.vol * 100)}" id="vvol"></label>
           <label>🔔 Звуки игры <b id="vf">${Math.round(SND.fx * 100)}%</b><input type="range" min="0" max="100" value="${Math.round(SND.fx * 100)}" id="vfx"></label>
-          <label class="chk"><input type="checkbox" id="vmute" ${SND.muted ? 'checked' : ''}> Выключить весь звук</label>`;
+          <label class="chk"><input type="checkbox" id="vmute" ${SND.muted ? 'checked' : ''}> Выключить весь звук</label>
+          <label class="chk"><input type="checkbox" id="vshow" ${LS.get('si-show', true) ? 'checked' : ''}> 🎉 Шоу-эффекты (конфетти, тряска)</label>`;
         document.body.appendChild(pop);
         const r = $('#b-mute').getBoundingClientRect(); pop.style.top = (r.bottom + 6) + 'px'; pop.style.right = Math.max(6, innerWidth - r.right) + 'px';
         pop.querySelector('#vvol').oninput = ev => { SND.vol = ev.target.value / 100; LS.set('si-vol', SND.vol); pop.querySelector('#vv').textContent = ev.target.value + '%'; applyVol(); };
         pop.querySelector('#vfx').oninput = ev => { SND.fx = ev.target.value / 100; LS.set('si-fx', SND.fx); pop.querySelector('#vf').textContent = ev.target.value + '%'; };
+        pop.querySelector('#vshow').onchange = ev => LS.set('si-show', ev.target.checked);
         pop.querySelector('#vmute').onchange = ev => { SND.muted = ev.target.checked; LS.set('si-muted', SND.muted); applyVol(); };
         document.addEventListener('pointerdown', ev => { if (!pop.contains(ev.target) && ev.target.id !== 'b-mute') pop.hidden = true; }, true);
       };
@@ -73,7 +75,7 @@
           const first = !this.P; const prev = this.P; this.P = d.P; this.X = d.X; this.Pat = Date.now();
           if (first && (this.isHost || this.isAdmin)) this.setTab('host');
           if (prev && prev.v !== d.P.v && d.P.v === 'question') this.falseUntil = 0;
-          this.paint(); break;
+          this.paint(); if (G.fx) G.fx.onState(prev, d.P); if (G.stats) try { G.stats.track(prev, d.P, this.cid); } catch (e) {} break;
         }
         case 'media': G.setMedia(d.key, d.data, d.mime); this.mediaGot.add(d.key); this.drawTop(); break;
         case 'chat': this.chat.push(d.m); if (this.chat.length > 150) this.chat.shift(); this.addChatLine(d.m); if (this.sideTab !== 'chat' || !document.body.classList.contains('side-open') && innerWidth < 900) { this.unread++; this.drawUnread(); } break;
@@ -287,6 +289,7 @@
         const dc = e.target.closest('[data-cell]'); if (dc) { const [t, q] = dc.dataset.cell.split(',').map(Number); this.send({ k: 'host', a: 'delq', t, q }); return; }
       }
       const sj = e.target.closest('[data-sj]'); if (sj && this.isHost) { this.send({ k: 'host', a: 'mark', id: sj.dataset.sj, ok: sj.dataset.ok === '1', x: 1, z: sj.dataset.z === '1' }); return; }
+      if (e.target.closest('[data-card]')) { G.card.open(this.P); return; }
       const c = e.target.closest('[data-cell]');
       if (c && P.v === 'board') { const [t, q] = c.dataset.cell.split(',').map(Number); if (P.chooser === this.cid) this.send({ k: 'pick', t, q }); else if (this.isHost || this.isAdmin && P.rules.auto) this.send({ k: 'host', a: 'pick', t, q }); return; }
       const f = e.target.closest('[data-ft]'); if (f && P.v === 'finalRemove' && !f.classList.contains('x')) { if (P.removeTurn === this.cid) this.send({ k: 'remove', t: +f.dataset.ft }); else if (this.isHost) this.send({ k: 'host', a: 'remove', t: +f.dataset.ft }); return; }
@@ -427,7 +430,7 @@
         <div class="avs">${G.AVATARS.map(a => `<button class="avb ${a === (me.avatar || prof.avatar) ? 'on' : ''}" data-av="${a}">${a}</button>`).join('')}</div>
         <div class="cols">${G.COLORS.map(c => `<button class="colb ${c === (me.color || prof.color) ? 'on' : ''}" data-col="${c}" style="background:${c}"></button>`).join('')}</div>
         <div class="row keyrow"><span class="dim">Клавиша кнопки «Ответить»:</span><button class="sec" id="pkey">${esc(keyName(LS.get('si-buzzkey', 'Space')))}</button></div>
-        <div class="btns"><button class="ok" id="psave">Сохранить</button>${me.role === 'player' ? '<button class="sec" id="pspec">Стать зрителем</button>' : me.role === 'spectator' ? '<button class="sec" id="pplay">Стать игроком</button>' : ''}<button class="bad" id="pleave">Выйти из игры</button></div>
+        <div class="btns"><button class="ok" id="psave">Сохранить</button>${me.role === 'player' ? '<button class="sec" id="pspec">Стать зрителем</button>' : me.role === 'spectator' ? '<button class="sec" id="pplay">Стать игроком</button>' : ''}<button class="sec" id="pstats">📊 Моя статистика</button><button class="bad" id="pleave">Выйти из игры</button></div>
         <p class="dim">Связь: ${this.netMode === 'relay' ? 'через ретранслятор' : this.netMode === 'p2p' ? 'напрямую' : this.netMode === 'host' ? 'вы — сервер комнаты' : '—'}</p>`, (e) => {
         const a = e.target.closest('[data-av]'); if (a) { m.querySelectorAll('.avb').forEach(x => x.classList.toggle('on', x === a)); }
         const c = e.target.closest('[data-col]'); if (c) { m.querySelectorAll('.colb').forEach(x => x.classList.toggle('on', x === c)); }
@@ -436,6 +439,7 @@
         const p = { name: m.querySelector('#pn').value.trim() || me.name, avatar: (m.querySelector('.avb.on') || {}).dataset?.av || me.avatar, color: (m.querySelector('.colb.on') || {}).dataset?.col || me.color };
         LS.set('si-profile', p); this.send(Object.assign({ k: 'profile' }, p)); m.remove();
       };
+      m.querySelector('#pstats').onclick = () => { m.remove(); G.stats.open(); };
       m.querySelector('#pkey').onclick = ev => {
         const btn = ev.currentTarget; btn.textContent = 'нажмите клавишу…';
         const h = e => { e.preventDefault(); e.stopPropagation(); if (e.code !== 'Escape') LS.set('si-buzzkey', e.code); btn.textContent = keyName(LS.get('si-buzzkey', 'Space')); document.removeEventListener('keydown', h, true); this.lastActions = ''; this.drawActions(); };

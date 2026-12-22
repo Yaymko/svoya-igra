@@ -131,7 +131,7 @@
       return Q.price;
     }
     deltaOf(mk, id, k) { if (mk === 'z') return 0; k = k || (this.S.mk && this.S.mk[id]) || 1; const a = Math.round(this.amountFor(id) * k); if (mk === 'r') return a; if (this.S.mode === 'noRisk') return 0; if (!this.S.rules.penalty && this.S.mode === 'simple') return 0; if (this.S.rules.penaltyAll === false && this.S.mode === 'forAll') return 0; return -a; }
-    addScore(id, d, why, mark) { const m = this.mem(id); if (!m || !d) return; m.score += d; this.S.hist.push({ id, d, why, mark: mark || null }); if (this.S.hist.length > 80) this.S.hist.shift(); if (d > m.st.best) m.st.best = d; }
+    addScore(id, d, why, mark) { const m = this.mem(id); if (!m || !d) return; m.score += d; this.S.hist.push({ id, d, why, mark: mark || null }); if (this.S.hist.length > 80) this.S.hist.shift(); if (d > m.st.best) m.st.best = d; if (d < (m.st.worst || 0)) m.st.worst = d; }
     startTimer(kind, label, sec) { if (!sec || sec <= 0) { this.S.timer = null; return; } this.S.timer = { kind, label, dur: sec * 1000, end: Date.now() + sec * 1000, rem: sec * 1000, done: false }; }
     lowest(ids) { const ps = (ids || this.players().map(p => p.id)).map(i => this.mem(i)).filter(Boolean); ps.sort((a, b) => a.score - b.score || Math.random() - .5); return ps[0] ? ps[0].id : null; }
     say(text) { this.S.toast = { id: Date.now() + Math.random(), text }; }
@@ -648,7 +648,7 @@
           }
         }
       }
-      if (S.v === 'results') P.stats = S.members.filter(m => m.role === 'player').map(m => ({ id: m.id, name: m.name, avatar: m.avatar, score: m.score, r: m.st.r, w: m.st.w, first: m.st.first, rt: m.st.rn ? Math.round(m.st.rt / m.st.rn) : null, best: m.st.best }));
+      if (S.v === 'results') P.stats = S.members.filter(m => m.role === 'player').map(m => ({ id: m.id, name: m.name, avatar: m.avatar, score: m.score, r: m.st.r, w: m.st.w, first: m.st.first, rt: m.st.rn ? Math.round(m.st.rt / m.st.rn) : null, best: m.st.best, worst: m.st.worst || 0, acc: m.st.r + m.st.w ? m.st.r / (m.st.r + m.st.w) : null, color: m.color }));
       return P;
     }
     secret() {

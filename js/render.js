@@ -94,16 +94,16 @@
       }
       case 'finalRemove': return `<div class="rname">${esc(P.round.name)}</div><div class="sub">Убираем темы по очереди. Сейчас убирает: ${av(P, P.removeTurn)} <b>${esc(nm(P, P.removeTurn))}</b></div><div class="fthemes">` +
         P.fthemes.map((t, i) => `<div class="fth ${t.x ? 'x' : ''} ${!t.x && (isHost || (me && me.id === P.removeTurn)) ? 'can' : ''}" data-ft="${i}">${esc(t.name)}</div>`).join('') + '</div>';
-      case 'cat': return head + `<div class="big">🐱 Кот в мешке!</div><div class="sub">Тема: <b>${esc(P.special.theme)}</b> · цена ${esc(P.special.price)}${P.catRangeTxt || ''}</div>
+      case 'cat': return head + `<div class="big splash cat">🐱 Кот в мешке!</div><div class="sub">Тема: <b>${esc(P.special.theme)}</b> · цена ${esc(P.special.price)}${P.catRangeTxt || ''}</div>
         <div class="sub">${av(P, P.cat.from)} <b>${esc(nm(P, P.cat.from))}</b> выбирает, кому отдать кота</div>
         ${me && (me.id === P.cat.from || isHost) ? `<div class="pickrow">${P.cat.cands.map(id => `<button class="pbtn" data-give="${esc(id)}">${av(P, id)} ${esc(nm(P, id))}</button>`).join('')}</div>` : ''}`;
       case 'catPrice': return head + `<div class="big">🐱 Выбор цены</div><div class="sub">${esc(nm(P, P.answerer))} выбирает цену от ${P.catRange.min} до ${P.catRange.max}</div>`;
       case 'auction': {
         const A = P.auction;
-        return head + `<div class="big">💰 Аукцион</div><div class="sub">Тема: <b>${esc(P.special.theme)}</b> · стартовая цена ${esc(P.special.price)}</div>
+        return head + `<div class="big splash auc">💰 Аукцион</div><div class="sub">Тема: <b>${esc(P.special.theme)}</b> · стартовая цена ${esc(P.special.price)}</div>
           <div class="bids">${A.order.map(id => `<div class="bid ${A.turn === id ? 'turn' : ''} ${A.passed.includes(id) ? 'pass' : ''} ${A.high && A.high.id === id ? 'high' : ''}">${av(P, id)}<b>${esc(nm(P, id))}</b><span>${A.high && A.high.id === id ? (A.allin && A.high.id === id ? 'ва-банк ' : '') + A.high.v : A.passed.includes(id) ? 'пас' : A.turn === id ? 'думает…' : ''}</span></div>`).join('')}</div>`;
       }
-      case 'special': return head + `<div class="big">${esc(P.special.label)}</div><div class="sub">Тема: <b>${esc(P.special.theme)}</b>${P.special.price ? ' · цена ' + esc(P.special.price) : ''}</div>` + (P.answerer ? `<div class="sub">Отвечает: ${av(P, P.answerer)} <b>${esc(nm(P, P.answerer))}</b></div>` : '');
+      case 'special': return head + `<div class="big splash">${esc(P.special.label)}</div><div class="sub">Тема: <b>${esc(P.special.theme)}</b>${P.special.price ? ' · цена ' + esc(P.special.price) : ''}</div>` + (P.answerer ? `<div class="sub">Отвечает: ${av(P, P.answerer)} <b>${esc(nm(P, P.answerer))}</b></div>` : '');
       case 'stakes': return head + `<div class="big">🎲 Делайте ставки</div><div class="sub">Тема: <b>${esc(P.head.theme)}</b></div><div class="sub">Ставки сделали: ${P.staked.map(id => esc(nm(P, id))).join(', ') || '—'}</div>`;
       case 'question': case 'answer': {
         const rev = P.v === 'answer'; let h = head;
@@ -133,7 +133,7 @@
         h += itemsHTML(P.ans.items, true);
         return h;
       }
-      case 'results': return `<div class="intro"><h1>🏆 Итоги игры</h1>${standings(P)}${statsTable(P)}</div>`;
+      case 'results': return `<div class="intro"><h1>🏆 Итоги игры</h1>${standings(P)}<div class="btns"><button class="ok big" data-card="1">📸 Карточка итогов</button></div>${statsTable(P)}</div>`;
     }
     return '';
   }
@@ -146,7 +146,8 @@
     const best = (k, f) => { let b = null; for (const s of P.stats) if (s[k] != null && (b == null || f(s[k], b[k]))) b = s; return b; };
     const fast = best('rt', (a, b) => a < b), acc = best('r', (a, b) => a > b), big = best('best', (a, b) => a > b), btn = best('first', (a, b) => a > b);
     const award = (b, t, v) => b ? `<div class="award"><span>${t}</span><b>${esc(b.name)}</b><small>${v}</small></div>` : '';
-    return `<div class="awards">${award(fast, '⚡ Самая быстрая кнопка', fast && fast.rt != null ? (fast.rt / 1000).toFixed(2) + ' с в среднем' : '')}${award(acc, '🎯 Больше всех верных', acc ? acc.r + ' ответов' : '')}${award(big, '💎 Самый крупный куш', big ? '+' + big.best : '')}${award(btn, '🔔 Чаще всех жал первым', btn ? btn.first + ' раз' : '')}</div>
+    const AW = G.card ? G.card.awards(P) : [];
+    return `<div class="awards">${AW.length ? AW.map(a => award(a[2], a[0] + ' ' + a[1], esc(a[3]))).join('') : award(fast, '⚡ Самая быстрая кнопка', fast && fast.rt != null ? (fast.rt / 1000).toFixed(2) + ' с в среднем' : '') + award(acc, '🎯 Больше всех верных', acc ? acc.r + ' ответов' : '') + award(big, '💎 Самый крупный куш', big ? '+' + big.best : '') + award(btn, '🔔 Чаще всех жал первым', btn ? btn.first + ' раз' : '')}</div>
       <table class="stats"><tr><th>Игрок</th><th>Счёт</th><th>Верно</th><th>Неверно</th><th>Первым</th><th>Реакция</th></tr>${P.stats.sort((a, b) => b.score - a.score).map(s => `<tr><td>${s.avatar} ${esc(s.name)}</td><td>${s.score}</td><td>${s.r}</td><td>${s.w}</td><td>${s.first}</td><td>${s.rt != null ? (s.rt / 1000).toFixed(2) + ' с' : '—'}</td></tr>`).join('')}</table>`;
   }
 
