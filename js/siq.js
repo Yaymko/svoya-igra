@@ -46,9 +46,10 @@
 
   const kids = (el, n) => el ? [...el.children].filter(c => c.localName === n) : [];
   const kid = (el, n) => kids(el, n)[0];
+  const dur = s => { if (!s) return 0; const p = s.split(':').map(Number); return p.some(isNaN) ? 0 : Math.round(p.reduce((a, x) => a * 60 + x, 0) * 1000); };
   function itemsOf(param) {
     return kids(param, 'item').map(it => { let t = it.getAttribute('type') || 'text'; if (t === 'voice') t = 'audio';
-      return { type: t, ref: it.getAttribute('isRef') === 'True', v: it.textContent }; });
+      return { type: t, ref: it.getAttribute('isRef') === 'True', v: it.textContent, wf: it.getAttribute('waitForFinish') !== 'False', dur: dur(it.getAttribute('duration')) }; });
   }
   function baseQ(q) {
     const Q = { price: +q.getAttribute('price') || 0, type: 'simple', items: [], aitems: [], right: [], wrong: [], opts: null, atype: null, theme: '', priceSet: null, comment: '', dev: 0.05, sel: 'exceptCurrent' };
@@ -86,7 +87,7 @@
       let t = a.getAttribute('type') || 'text'; if (t === 'marker') { ans = true; continue; }
       if (t === 'voice') t = 'audio';
       const v = a.textContent, ref = v.startsWith('@');
-      (ans ? Q.aitems : Q.items).push({ type: t, ref, v: ref ? v.slice(1) : v });
+      (ans ? Q.aitems : Q.items).push({ type: t, ref, v: ref ? v.slice(1) : v, wf: true, dur: (+a.getAttribute('time') || 0) * 1000 });
     }
     return Q;
   }

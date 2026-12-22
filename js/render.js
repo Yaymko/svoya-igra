@@ -17,7 +17,7 @@
   function soundTip() {
     if (soundTipShown || G.$('#soundtip')) return; soundTipShown = true;
     const d = document.createElement('div'); d.className = 'overlay'; d.id = 'soundtip'; d.innerHTML = '<div>🔊 Нажмите, чтобы включить звук</div>';
-    d.onclick = () => { d.remove(); soundTipShown = false; G.$$('#stage audio[data-auto], #stage video[data-auto]').forEach(m => m.play().catch(() => {})); };
+    d.onclick = () => { d.remove(); soundTipShown = false; G.$$('#stage audio[data-auto], #stage video[data-auto]').forEach(m => !m.closest('.tw-hide') && !m.ended && m.play().catch(() => {})); };
     document.body.appendChild(d);
   }
   function replayMedia() { G.$$('#stage audio, #stage video').forEach(m => { m.currentTime = 0; m.play().catch(() => {}); }); }
@@ -36,11 +36,34 @@
     if (it.type === 'html') return `<div class="mw${ld}"><iframe class="m" ${src} sandbox="allow-scripts"></iframe></div>`;
     return `<div class="qtext">${esc(it.v)}</div>`;
   }
-  function itemsHTML(items, auto) {
-    let h = '', row = [];
-    const flush = () => { if (!row.length) return; h += row.length > 1 ? `<div class="mrow n${row.length}">${row.join('')}</div>` : row[0]; row = []; };
-    for (const it of items) { if (it.type === 'image') row.push(itemHTML(it, auto)); else { flush(); h += itemHTML(it, auto); } }
-    flush(); return h;
+  // группы картинок: подряд идущие с waitForFinish=False — вместе (в строку); иначе — по одной, сменяя друг друга
+  function mediaGroups(items) {
+    const out = []; let cur = null;
+    for (const it of items) {
+      if (it.type === 'image') { if (!cur) { cur = { imgs: [] }; out.push(cur); } cur.imgs.push(it); if (it.wf !== false) cur = null; }
+      else { cur = null; out.push({ it }); }
+    }
+    return out;
+  }
+  const IMG_T = 5000;
+  function seqHold(items) {
+    const gs = mediaGroups(items), holds = [];
+    gs.forEach((g, i) => { if (g.imgs && gs.slice(i + 1).some(x => x.imgs)) { const last = g.imgs[g.imgs.length - 1]; holds.push(last.dur || IMG_T); } });
+    return holds;
+  }
+  function itemsHTML(items, auto, seq) {
+    const gs = mediaGroups(items); let h = '';
+    gs.forEach((g, i) => {
+      if (!g.imgs) {
+        const media = ['audio', 'video'].includes(g.it.type), later = gs.slice(i + 1).some(x => x.imgs || (x.it && ['audio', 'video', 'image'].includes(x.it.type)));
+        h += seq && media && g.it.wf !== false && later ? `<div class="mgrp" data-waitend="${g.it.dur || 180000}">${itemHTML(g.it, auto)}</div>` : itemHTML(g.it, auto); return;
+      }
+      const inner = g.imgs.map(x => itemHTML(x, auto)).join('');
+      const later = gs.slice(i + 1).some(x => x.imgs);
+      const hold = seq && later ? ` data-hold="${g.imgs[g.imgs.length - 1].dur || IMG_T}"` : '';
+      h += g.imgs.length > 1 ? `<div class="mrow n${g.imgs.length}"${hold}>${inner}</div>` : (hold ? `<div class="mgrp"${hold}>${inner}</div>` : inner);
+    });
+    return h;
   }
   const nm = (P, id) => { const m = P.members.find(x => x.id === id); return m ? m.name : '—'; };
   const av = (P, id) => { const m = P.members.find(x => x.id === id); return m ? `<span class="av" style="--c:${esc(m.color)}">${m.avatar}</span>` : ''; };
@@ -83,7 +106,7 @@
         const rev = P.v === 'answer'; let h = head;
         if (!rev) {
           if (P.point) h += P.items.map(i => i.type === 'image' ? `<div class="pt">${itemHTML(i)}</div>` : itemHTML(i, true)).join('');
-          else h += itemsHTML(P.items, true);
+          else h += itemsHTML(P.items, true, true);
           if (P.opts) h += '<div class="opts">' + P.opts.map(o => `<div class="opt" data-opt="${esc(o.l)}"><b>${esc(o.l)}</b>${o.items.map(i => i.type === 'text' ? `<span>${esc(i.v)}</span>` : itemHTML(i)).join('')}</div>`).join('') + '</div>';
           if (P.point) h += '<div class="sub small">Ответ — место на картинке</div>';
           return h;
@@ -129,7 +152,8 @@
     clearInterval(TW);
     const items = [...root.children].filter(e => !e.classList.contains('head'));
     const texts = new Map(); items.forEach(e => { if (e.classList.contains('qtext')) texts.set(e, e.textContent); });
-    if (!texts.size) return;
+    if (!texts.size && !root.querySelector('[data-hold],[data-waitend]')) return;
+    let holdUntil = 0, held = null;
     if (TWS.key !== key) TWS = { key, n: 0 };
     let skip = TWS.n; TWS.n = 0;
     items.forEach(e => e.classList.add('tw-hide'));
@@ -137,11 +161,14 @@
     const step = force => {
       if (TWP && !force) return;
       let add = per;
+      if (holdUntil) { if (Date.now() < holdUntil && !force) return; holdUntil = 0; const nx = items.slice(i).find(x => x.matches('.mrow,.mgrp,.mw')); if (held && nx) held.style.display = 'none'; held = null; }
       while (i < items.length) {
         const e = items[i];
         if (e.classList.contains('tw-hide')) { e.classList.remove('tw-hide'); if (texts.has(e)) e.textContent = ''; else e.querySelectorAll('audio[data-auto],video[data-auto]').forEach(m => m.dataset.ok && playEl(m)); }
         if (texts.has(e)) { const full = texts.get(e); const d = Math.min(add, full.length - pos); pos += d; add -= d; TWS.n += d; e.textContent = full.slice(0, pos); if (pos < full.length) return; pos = 0; }
         i++;
+        if (e.dataset.hold) { held = e; holdUntil = Date.now() + (+e.dataset.hold); return; }
+        if (e.dataset.waitend) { const m = e.querySelector('audio,video'); held = null; holdUntil = Date.now() + (+e.dataset.waitend || 180000); if (m) { m.addEventListener('ended', () => { holdUntil = 1; }, { once: true }); m.addEventListener('error', () => { holdUntil = 1; }, { once: true }); } return; }
       }
       clearInterval(TW); TW = null;
     };
@@ -171,5 +198,5 @@
   }
   function qrSVG(text) { try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (e) { return ''; } }
 
-  Object.assign(G, { setMedia, fillMedia, replayMedia, itemHTML, stageHTML, typewrite, stopTypewriter, pauseTypewriter, setTimer, flyEmoji, qrSVG, playEl, avHTML: av, nameOf: nm });
+  Object.assign(G, { seqHold, setMedia, fillMedia, replayMedia, itemHTML, stageHTML, typewrite, stopTypewriter, pauseTypewriter, setTimer, flyEmoji, qrSVG, playEl, avHTML: av, nameOf: nm });
 })();

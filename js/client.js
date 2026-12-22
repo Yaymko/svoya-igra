@@ -87,15 +87,16 @@
       G.setTimer(P.timer);
       let pz = $('#pause');
       if (P.paused && !pz) { pz = document.createElement('div'); pz.id = 'pause'; pz.className = 'pausebar'; pz.textContent = '⏸ Пауза'; $('#stagewrap').appendChild(pz); $$('#stage audio,#stage video').forEach(m => m.pause()); }
-      if (!P.paused && pz) { pz.remove(); $$('#stage audio[data-auto],#stage video[data-auto]').forEach(m => m.dataset.ok && !m.ended && m.play().catch(() => {})); }
+      if (!P.paused && pz) { pz.remove(); $$('#stage audio[data-auto],#stage video[data-auto]').forEach(m => m.dataset.ok && !m.ended && !m.closest('.tw-hide') && m.currentTime > 0 && m.play().catch(() => {})); }
       if (P.toast && P.toast.id !== this.toastId) { this.toastId = P.toast.id; G.toast(P.toast.text, 6000); }
       const meObj = this.me; const me = { id: this.cid, host: this.isHost, delMode: !!this.delMode && P.v === 'board' };
-      const h = G.stageHTML(P, me);
-      if (h !== this.lastStage) {
-        this.lastStage = h; G.stopTypewriter();
+      const h = G.stageHTML(P, me), hk = h.replace(/ ld"/g, '"');
+      if (hk !== this.lastStage) {
+        this.lastStage = hk; G.stopTypewriter();
         const st = $('#stage'); st.innerHTML = h; st.scrollTop = 0; st.dataset.v = P.v;
         const twKey = P.v === 'question' && P.head ? P.head.theme + '|' + P.head.price + '|' + (P.round && P.round.i) : null;
-        if (P.v === 'question' && ((P.read && P.read.rem > 0) || (P.readHold && twKey === this.twKey))) G.typewrite(st, P.rules.speed, twKey);
+        if (P.v === 'question' && ((P.read && P.read.rem > 0) || (P.readHold && twKey === this.twKey) || (twKey !== this.twKey && st.querySelector('[data-hold],[data-waitend]')))) G.typewrite(st, P.rules.speed || 100000, twKey);
+        else st.querySelectorAll('[data-hold]').forEach(e => { e.style.display = 'none'; });
         this.twKey = twKey;
         G.fillMedia();
       }

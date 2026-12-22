@@ -295,7 +295,7 @@
       else if (this.textMode()) pa = { kind: 'text', label: 'На ответ', sec: S.rules.text };
       else pa = { kind: 'answer', label: 'Отвечает ' + (this.mem(S.answerer) || {}).name, sec: S.rules.think + S.rules.answer };
       const chars = Q.items.filter(i => i.type === 'text').reduce((n, i) => n + i.v.length, 0);
-      const ms = S.rules.speed > 0 ? chars / S.rules.speed * 1000 + 400 : 0;
+      const ms = (S.rules.speed > 0 ? chars / S.rules.speed * 1000 + 400 : 0) + G.seqHold(Q.items).reduce((a, g) => a + g, 0);
       if (ms > 400 && pa && pa.buzz && S.rules.falseStart === false) { S.readUntil = Date.now() + ms; S.afterRead = null; S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer(pa.kind, pa.label, pa.sec + Math.round(ms / 1000)); }
       else if (ms > 400) { S.readUntil = Date.now() + ms; S.afterRead = pa; }
       else if (pa) { if (pa.buzz) { S.buzz.open = true; S.buzz.t0 = Date.now(); } this.startTimer(pa.kind, pa.label, pa.sec); }
@@ -531,7 +531,7 @@
         P.staked = Object.keys(S.answers).filter(id => S.answers[id].stake != null);
         P.answered = Object.keys(S.answers).filter(id => { const a = S.answers[id]; return a.text || a.opt || a.pt; });
         P.atype = Q.atype;
-        const pi = it => ({ type: it.type, v: it.type === 'text' || !it.key ? it.v : '', key: it.key || null });
+        const pi = it => ({ type: it.type, v: it.type === 'text' || !it.key ? it.v : '', key: it.key || null, wf: it.wf !== false, dur: it.dur || 0 });
         if (S.v === 'question' || S.v === 'answer') { P.items = Q.items.filter(i => i.type !== 'say').map(pi); P.opts = Q.opts ? Q.opts.map(o => ({ l: o.l, items: o.items.map(pi) })) : null; P.point = Q.atype === 'point'; }
         if (S.v === 'answer') {
           let pt = null; if (P.point) { const a = (Q.right[0] || '').split(',').map(Number); if (a.length >= 2 && !isNaN(a[0])) pt = a; }

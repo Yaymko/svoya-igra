@@ -2689,9 +2689,10 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
 
   const kids = (el, n) => el ? [...el.children].filter(c => c.localName === n) : [];
   const kid = (el, n) => kids(el, n)[0];
+  const dur = s => { if (!s) return 0; const p = s.split(':').map(Number); return p.some(isNaN) ? 0 : Math.round(p.reduce((a, x) => a * 60 + x, 0) * 1000); };
   function itemsOf(param) {
     return kids(param, 'item').map(it => { let t = it.getAttribute('type') || 'text'; if (t === 'voice') t = 'audio';
-      return { type: t, ref: it.getAttribute('isRef') === 'True', v: it.textContent }; });
+      return { type: t, ref: it.getAttribute('isRef') === 'True', v: it.textContent, wf: it.getAttribute('waitForFinish') !== 'False', dur: dur(it.getAttribute('duration')) }; });
   }
   function baseQ(q) {
     const Q = { price: +q.getAttribute('price') || 0, type: 'simple', items: [], aitems: [], right: [], wrong: [], opts: null, atype: null, theme: '', priceSet: null, comment: '', dev: 0.05, sel: 'exceptCurrent' };
@@ -2729,7 +2730,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       let t = a.getAttribute('type') || 'text'; if (t === 'marker') { ans = true; continue; }
       if (t === 'voice') t = 'audio';
       const v = a.textContent, ref = v.startsWith('@');
-      (ans ? Q.aitems : Q.items).push({ type: t, ref, v: ref ? v.slice(1) : v });
+      (ans ? Q.aitems : Q.items).push({ type: t, ref, v: ref ? v.slice(1) : v, wf: true, dur: (+a.getAttribute('time') || 0) * 1000 });
     }
     return Q;
   }
@@ -3058,7 +3059,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
   function soundTip() {
     if (soundTipShown || G.$('#soundtip')) return; soundTipShown = true;
     const d = document.createElement('div'); d.className = 'overlay'; d.id = 'soundtip'; d.innerHTML = '<div>🔊 Нажмите, чтобы включить звук</div>';
-    d.onclick = () => { d.remove(); soundTipShown = false; G.$$('#stage audio[data-auto], #stage video[data-auto]').forEach(m => m.play().catch(() => {})); };
+    d.onclick = () => { d.remove(); soundTipShown = false; G.$$('#stage audio[data-auto], #stage video[data-auto]').forEach(m => !m.closest('.tw-hide') && !m.ended && m.play().catch(() => {})); };
     document.body.appendChild(d);
   }
   function replayMedia() { G.$$('#stage audio, #stage video').forEach(m => { m.currentTime = 0; m.play().catch(() => {}); }); }
@@ -3077,11 +3078,34 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
     if (it.type === 'html') return `<div class="mw${ld}"><iframe class="m" ${src} sandbox="allow-scripts"></iframe></div>`;
     return `<div class="qtext">${esc(it.v)}</div>`;
   }
-  function itemsHTML(items, auto) {
-    let h = '', row = [];
-    const flush = () => { if (!row.length) return; h += row.length > 1 ? `<div class="mrow n${row.length}">${row.join('')}</div>` : row[0]; row = []; };
-    for (const it of items) { if (it.type === 'image') row.push(itemHTML(it, auto)); else { flush(); h += itemHTML(it, auto); } }
-    flush(); return h;
+  // группы картинок: подряд идущие с waitForFinish=False — вместе (в строку); иначе — по одной, сменяя друг друга
+  function mediaGroups(items) {
+    const out = []; let cur = null;
+    for (const it of items) {
+      if (it.type === 'image') { if (!cur) { cur = { imgs: [] }; out.push(cur); } cur.imgs.push(it); if (it.wf !== false) cur = null; }
+      else { cur = null; out.push({ it }); }
+    }
+    return out;
+  }
+  const IMG_T = 5000;
+  function seqHold(items) {
+    const gs = mediaGroups(items), holds = [];
+    gs.forEach((g, i) => { if (g.imgs && gs.slice(i + 1).some(x => x.imgs)) { const last = g.imgs[g.imgs.length - 1]; holds.push(last.dur || IMG_T); } });
+    return holds;
+  }
+  function itemsHTML(items, auto, seq) {
+    const gs = mediaGroups(items); let h = '';
+    gs.forEach((g, i) => {
+      if (!g.imgs) {
+        const media = ['audio', 'video'].includes(g.it.type), later = gs.slice(i + 1).some(x => x.imgs || (x.it && ['audio', 'video', 'image'].includes(x.it.type)));
+        h += seq && media && g.it.wf !== false && later ? `<div class="mgrp" data-waitend="${g.it.dur || 180000}">${itemHTML(g.it, auto)}</div>` : itemHTML(g.it, auto); return;
+      }
+      const inner = g.imgs.map(x => itemHTML(x, auto)).join('');
+      const later = gs.slice(i + 1).some(x => x.imgs);
+      const hold = seq && later ? ` data-hold="${g.imgs[g.imgs.length - 1].dur || IMG_T}"` : '';
+      h += g.imgs.length > 1 ? `<div class="mrow n${g.imgs.length}"${hold}>${inner}</div>` : (hold ? `<div class="mgrp"${hold}>${inner}</div>` : inner);
+    });
+    return h;
   }
   const nm = (P, id) => { const m = P.members.find(x => x.id === id); return m ? m.name : '—'; };
   const av = (P, id) => { const m = P.members.find(x => x.id === id); return m ? `<span class="av" style="--c:${esc(m.color)}">${m.avatar}</span>` : ''; };
@@ -3124,7 +3148,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
         const rev = P.v === 'answer'; let h = head;
         if (!rev) {
           if (P.point) h += P.items.map(i => i.type === 'image' ? `<div class="pt">${itemHTML(i)}</div>` : itemHTML(i, true)).join('');
-          else h += itemsHTML(P.items, true);
+          else h += itemsHTML(P.items, true, true);
           if (P.opts) h += '<div class="opts">' + P.opts.map(o => `<div class="opt" data-opt="${esc(o.l)}"><b>${esc(o.l)}</b>${o.items.map(i => i.type === 'text' ? `<span>${esc(i.v)}</span>` : itemHTML(i)).join('')}</div>`).join('') + '</div>';
           if (P.point) h += '<div class="sub small">Ответ — место на картинке</div>';
           return h;
@@ -3170,7 +3194,8 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
     clearInterval(TW);
     const items = [...root.children].filter(e => !e.classList.contains('head'));
     const texts = new Map(); items.forEach(e => { if (e.classList.contains('qtext')) texts.set(e, e.textContent); });
-    if (!texts.size) return;
+    if (!texts.size && !root.querySelector('[data-hold],[data-waitend]')) return;
+    let holdUntil = 0, held = null;
     if (TWS.key !== key) TWS = { key, n: 0 };
     let skip = TWS.n; TWS.n = 0;
     items.forEach(e => e.classList.add('tw-hide'));
@@ -3178,11 +3203,14 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
     const step = force => {
       if (TWP && !force) return;
       let add = per;
+      if (holdUntil) { if (Date.now() < holdUntil && !force) return; holdUntil = 0; const nx = items.slice(i).find(x => x.matches('.mrow,.mgrp,.mw')); if (held && nx) held.style.display = 'none'; held = null; }
       while (i < items.length) {
         const e = items[i];
         if (e.classList.contains('tw-hide')) { e.classList.remove('tw-hide'); if (texts.has(e)) e.textContent = ''; else e.querySelectorAll('audio[data-auto],video[data-auto]').forEach(m => m.dataset.ok && playEl(m)); }
         if (texts.has(e)) { const full = texts.get(e); const d = Math.min(add, full.length - pos); pos += d; add -= d; TWS.n += d; e.textContent = full.slice(0, pos); if (pos < full.length) return; pos = 0; }
         i++;
+        if (e.dataset.hold) { held = e; holdUntil = Date.now() + (+e.dataset.hold); return; }
+        if (e.dataset.waitend) { const m = e.querySelector('audio,video'); held = null; holdUntil = Date.now() + (+e.dataset.waitend || 180000); if (m) { m.addEventListener('ended', () => { holdUntil = 1; }, { once: true }); m.addEventListener('error', () => { holdUntil = 1; }, { once: true }); } return; }
       }
       clearInterval(TW); TW = null;
     };
@@ -3212,7 +3240,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
   }
   function qrSVG(text) { try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (e) { return ''; } }
 
-  Object.assign(G, { setMedia, fillMedia, replayMedia, itemHTML, stageHTML, typewrite, stopTypewriter, pauseTypewriter, setTimer, flyEmoji, qrSVG, playEl, avHTML: av, nameOf: nm });
+  Object.assign(G, { seqHold, setMedia, fillMedia, replayMedia, itemHTML, stageHTML, typewrite, stopTypewriter, pauseTypewriter, setTimer, flyEmoji, qrSVG, playEl, avHTML: av, nameOf: nm });
 })();
 </script>
 <script>'use strict';
@@ -3512,7 +3540,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       else if (this.textMode()) pa = { kind: 'text', label: 'На ответ', sec: S.rules.text };
       else pa = { kind: 'answer', label: 'Отвечает ' + (this.mem(S.answerer) || {}).name, sec: S.rules.think + S.rules.answer };
       const chars = Q.items.filter(i => i.type === 'text').reduce((n, i) => n + i.v.length, 0);
-      const ms = S.rules.speed > 0 ? chars / S.rules.speed * 1000 + 400 : 0;
+      const ms = (S.rules.speed > 0 ? chars / S.rules.speed * 1000 + 400 : 0) + G.seqHold(Q.items).reduce((a, g) => a + g, 0);
       if (ms > 400 && pa && pa.buzz && S.rules.falseStart === false) { S.readUntil = Date.now() + ms; S.afterRead = null; S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer(pa.kind, pa.label, pa.sec + Math.round(ms / 1000)); }
       else if (ms > 400) { S.readUntil = Date.now() + ms; S.afterRead = pa; }
       else if (pa) { if (pa.buzz) { S.buzz.open = true; S.buzz.t0 = Date.now(); } this.startTimer(pa.kind, pa.label, pa.sec); }
@@ -3748,7 +3776,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
         P.staked = Object.keys(S.answers).filter(id => S.answers[id].stake != null);
         P.answered = Object.keys(S.answers).filter(id => { const a = S.answers[id]; return a.text || a.opt || a.pt; });
         P.atype = Q.atype;
-        const pi = it => ({ type: it.type, v: it.type === 'text' || !it.key ? it.v : '', key: it.key || null });
+        const pi = it => ({ type: it.type, v: it.type === 'text' || !it.key ? it.v : '', key: it.key || null, wf: it.wf !== false, dur: it.dur || 0 });
         if (S.v === 'question' || S.v === 'answer') { P.items = Q.items.filter(i => i.type !== 'say').map(pi); P.opts = Q.opts ? Q.opts.map(o => ({ l: o.l, items: o.items.map(pi) })) : null; P.point = Q.atype === 'point'; }
         if (S.v === 'answer') {
           let pt = null; if (P.point) { const a = (Q.right[0] || '').split(',').map(Number); if (a.length >= 2 && !isNaN(a[0])) pt = a; }
@@ -3857,15 +3885,16 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       G.setTimer(P.timer);
       let pz = $('#pause');
       if (P.paused && !pz) { pz = document.createElement('div'); pz.id = 'pause'; pz.className = 'pausebar'; pz.textContent = '⏸ Пауза'; $('#stagewrap').appendChild(pz); $$('#stage audio,#stage video').forEach(m => m.pause()); }
-      if (!P.paused && pz) { pz.remove(); $$('#stage audio[data-auto],#stage video[data-auto]').forEach(m => m.dataset.ok && !m.ended && m.play().catch(() => {})); }
+      if (!P.paused && pz) { pz.remove(); $$('#stage audio[data-auto],#stage video[data-auto]').forEach(m => m.dataset.ok && !m.ended && !m.closest('.tw-hide') && m.currentTime > 0 && m.play().catch(() => {})); }
       if (P.toast && P.toast.id !== this.toastId) { this.toastId = P.toast.id; G.toast(P.toast.text, 6000); }
       const meObj = this.me; const me = { id: this.cid, host: this.isHost, delMode: !!this.delMode && P.v === 'board' };
-      const h = G.stageHTML(P, me);
-      if (h !== this.lastStage) {
-        this.lastStage = h; G.stopTypewriter();
+      const h = G.stageHTML(P, me), hk = h.replace(/ ld"/g, '"');
+      if (hk !== this.lastStage) {
+        this.lastStage = hk; G.stopTypewriter();
         const st = $('#stage'); st.innerHTML = h; st.scrollTop = 0; st.dataset.v = P.v;
         const twKey = P.v === 'question' && P.head ? P.head.theme + '|' + P.head.price + '|' + (P.round && P.round.i) : null;
-        if (P.v === 'question' && ((P.read && P.read.rem > 0) || (P.readHold && twKey === this.twKey))) G.typewrite(st, P.rules.speed, twKey);
+        if (P.v === 'question' && ((P.read && P.read.rem > 0) || (P.readHold && twKey === this.twKey) || (twKey !== this.twKey && st.querySelector('[data-hold],[data-waitend]')))) G.typewrite(st, P.rules.speed || 100000, twKey);
+        else st.querySelectorAll('[data-hold]').forEach(e => { e.style.display = 'none'; });
         this.twKey = twKey;
         G.fillMedia();
       }
