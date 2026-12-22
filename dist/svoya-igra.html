@@ -2641,7 +2641,8 @@ function fmtSize(n) { return n > 1e6 ? (n / 1e6).toFixed(1) + ' МБ' : Math.rou
 const AVATARS = ['🦊', '🐼', '🐸', '🦁', '🐯', '🐨', '🐙', '🦄', '🐧', '🦉', '🐺', '🐻', '🐰', '🐲', '🦖', '🐝', '🦀', '🐳', '🦩', '🐹', '👽', '🤖', '👻', '🎃', '🧙', '🥷', '🧛', '🤠', '😎', '🍕', '🌵', '⚡'];
 const COLORS = ['#e74c3c', '#e67e22', '#f1c40f', '#2ecc71', '#1abc9c', '#3498db', '#9b59b6', '#e84393', '#95a5a6', '#00cec9'];
 const REACTIONS = ['😂', '🔥', '👏', '😮', '🤔', '😭', '💀', '❤️'];
-Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal, fmtSize, AVATARS, COLORS, REACTIONS });
+const VER = (document.querySelector('script[src*="util.js"]') || { src: '' }).src.split('v=')[1] || 'dev';
+Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal, fmtSize, AVATARS, COLORS, REACTIONS });
 </script>
 <script>'use strict';
 // Чтение пакетов SIGame (.siq = zip): форматы v4 и v5, поиск медиа в архиве.
@@ -3213,7 +3214,13 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
         if (e.classList.contains('tw-hide')) { e.classList.remove('tw-hide'); if (texts.has(e)) e.textContent = ''; else e.querySelectorAll('audio[data-auto],video[data-auto]').forEach(m => m.dataset.ok && playEl(m)); }
         if (texts.has(e)) { const full = texts.get(e); const d = Math.min(add, full.length - pos); pos += d; add -= d; TWS.n += d; e.textContent = full.slice(0, pos); if (pos < full.length) return; pos = 0; }
         i++;
-        if (e.dataset.hold) { held = e; holdUntil = Date.now() + (+e.dataset.hold); return; }
+        if (e.dataset.hold) {
+          held = e; const ms = +e.dataset.hold;
+          const pending = () => [...e.querySelectorAll('img')].filter(im => !im.dataset.ok || !im.complete || !im.naturalWidth);
+          if (!pending().length) holdUntil = Date.now() + ms;
+          else { holdUntil = Date.now() + 60000; const t0 = Date.now(); const w = setInterval(() => { if (!pending().length || Date.now() - t0 > 55000) { clearInterval(w); holdUntil = Date.now() + ms; } }, 150); }
+          return;
+        }
         if (e.dataset.waitend) { const m = e.querySelector('audio,video'); held = e; holdUntil = Date.now() + (+e.dataset.waitend || 180000); if (m) { m.addEventListener('ended', () => { holdUntil = 1; }, { once: true }); m.addEventListener('error', () => { holdUntil = 1; }, { once: true }); } return; }
       }
       clearInterval(TW); TW = null;
@@ -4209,7 +4216,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
     }
     menu() {
       const me = this.me || {}; const prof = LS.get('si-profile', {});
-      const m = G.modal(`<h3>Профиль</h3><div class="row"><input id="pn" value="${esc(me.name || prof.name || '')}" maxlength="24" placeholder="Имя"></div>
+      const m = G.modal(`<h3>Профиль <small class="dim" style="font-size:11px;font-weight:400">версия ${G.VER}</small></h3><div class="row"><input id="pn" value="${esc(me.name || prof.name || '')}" maxlength="24" placeholder="Имя"></div>
         <div class="avs">${G.AVATARS.map(a => `<button class="avb ${a === (me.avatar || prof.avatar) ? 'on' : ''}" data-av="${a}">${a}</button>`).join('')}</div>
         <div class="cols">${G.COLORS.map(c => `<button class="colb ${c === (me.color || prof.color) ? 'on' : ''}" data-col="${c}" style="background:${c}"></button>`).join('')}</div>
         <div class="row keyrow"><span class="dim">Клавиша кнопки «Ответить»:</span><button class="sec" id="pkey">${esc(keyName(LS.get('si-buzzkey', 'Space')))}</button></div>
@@ -4268,7 +4275,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
         </section>
       </div>
       ${gamesHTML()}
-      <footer class="dim small">Работает в Chrome, Edge, Firefox, Safari. Ведущий держит вкладку открытой всю игру. <a href="https://github.com/Yaymko/svoya-igra" target="_blank" rel="noopener">Исходный код</a></footer></div>`;
+      <footer class="dim small">Версия ${G.VER}. Работает в Chrome, Edge, Firefox, Safari. Ведущий держит вкладку открытой всю игру. <a href="https://github.com/Yaymko/svoya-igra" target="_blank" rel="noopener">Исходный код</a></footer></div>`;
     $('#via').value = LS.get('si-via', 'auto');
     $('#via').onchange = e => LS.set('si-via', e.target.value);
     let mode = 'host';

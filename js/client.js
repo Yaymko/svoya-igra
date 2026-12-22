@@ -402,7 +402,7 @@
     }
     menu() {
       const me = this.me || {}; const prof = LS.get('si-profile', {});
-      const m = G.modal(`<h3>Профиль</h3><div class="row"><input id="pn" value="${esc(me.name || prof.name || '')}" maxlength="24" placeholder="Имя"></div>
+      const m = G.modal(`<h3>Профиль <small class="dim" style="font-size:11px;font-weight:400">версия ${G.VER}</small></h3><div class="row"><input id="pn" value="${esc(me.name || prof.name || '')}" maxlength="24" placeholder="Имя"></div>
         <div class="avs">${G.AVATARS.map(a => `<button class="avb ${a === (me.avatar || prof.avatar) ? 'on' : ''}" data-av="${a}">${a}</button>`).join('')}</div>
         <div class="cols">${G.COLORS.map(c => `<button class="colb ${c === (me.color || prof.color) ? 'on' : ''}" data-col="${c}" style="background:${c}"></button>`).join('')}</div>
         <div class="row keyrow"><span class="dim">Клавиша кнопки «Ответить»:</span><button class="sec" id="pkey">${esc(keyName(LS.get('si-buzzkey', 'Space')))}</button></div>

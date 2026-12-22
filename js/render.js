@@ -169,7 +169,13 @@
         if (e.classList.contains('tw-hide')) { e.classList.remove('tw-hide'); if (texts.has(e)) e.textContent = ''; else e.querySelectorAll('audio[data-auto],video[data-auto]').forEach(m => m.dataset.ok && playEl(m)); }
         if (texts.has(e)) { const full = texts.get(e); const d = Math.min(add, full.length - pos); pos += d; add -= d; TWS.n += d; e.textContent = full.slice(0, pos); if (pos < full.length) return; pos = 0; }
         i++;
-        if (e.dataset.hold) { held = e; holdUntil = Date.now() + (+e.dataset.hold); return; }
+        if (e.dataset.hold) {
+          held = e; const ms = +e.dataset.hold;
+          const pending = () => [...e.querySelectorAll('img')].filter(im => !im.dataset.ok || !im.complete || !im.naturalWidth);
+          if (!pending().length) holdUntil = Date.now() + ms;
+          else { holdUntil = Date.now() + 60000; const t0 = Date.now(); const w = setInterval(() => { if (!pending().length || Date.now() - t0 > 55000) { clearInterval(w); holdUntil = Date.now() + ms; } }, 150); }
+          return;
+        }
         if (e.dataset.waitend) { const m = e.querySelector('audio,video'); held = e; holdUntil = Date.now() + (+e.dataset.waitend || 180000); if (m) { m.addEventListener('ended', () => { holdUntil = 1; }, { once: true }); m.addEventListener('error', () => { holdUntil = 1; }, { once: true }); } return; }
       }
       clearInterval(TW); TW = null;

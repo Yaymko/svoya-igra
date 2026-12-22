@@ -124,4 +124,5 @@ function fmtSize(n) { return n > 1e6 ? (n / 1e6).toFixed(1) + ' МБ' : Math.rou
 const AVATARS = ['🦊', '🐼', '🐸', '🦁', '🐯', '🐨', '🐙', '🦄', '🐧', '🦉', '🐺', '🐻', '🐰', '🐲', '🦖', '🐝', '🦀', '🐳', '🦩', '🐹', '👽', '🤖', '👻', '🎃', '🧙', '🥷', '🧛', '🤠', '😎', '🍕', '🌵', '⚡'];
 const COLORS = ['#e74c3c', '#e67e22', '#f1c40f', '#2ecc71', '#1abc9c', '#3498db', '#9b59b6', '#e84393', '#95a5a6', '#00cec9'];
 const REACTIONS = ['😂', '🔥', '👏', '😮', '🤔', '😭', '💀', '❤️'];
-Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal, fmtSize, AVATARS, COLORS, REACTIONS });
+const VER = (document.querySelector('script[src*="util.js"]') || { src: '' }).src.split('v=')[1] || 'dev';
+Object.assign(G, { VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal, fmtSize, AVATARS, COLORS, REACTIONS });
