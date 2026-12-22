@@ -2,7 +2,7 @@
 // Движок игры. Живёт в браузере того, кто открыл пакет («сервер» комнаты).
 // Все участники (и сам создатель) общаются с ним сообщениями; движок рассылает каждому состояние.
 (function () {
-  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, pickShow: 2, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, finalAll: false, botSkill: 50, pwd: '', partialImg: false, partialT: 3, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
+  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, pickShow: 2, finalEveryone: true, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, finalAll: false, botSkill: 50, pwd: '', partialImg: false, partialT: 3, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
   const LABELS = { secret: '🐱 Кот в мешке', stake: '💰 Аукцион', noRisk: '🎁 Вопрос без риска', forAll: '👥 Вопрос для всех', stakeAll: '🎲 Ставки для всех', final: '🏁 Финал' };
   const SPECIAL = ['secret', 'stake', 'noRisk', 'forAll', 'stakeAll'];
 
@@ -118,6 +118,7 @@
     eligible() {
       const ps = this.players();
       if (this.S.mode === 'forAll') return ps.map(p => p.id);
+      if (this.S.mode === 'final' && this.S.rules.finalEveryone) return ps.map(p => p.id);
       if (['stakeAll', 'final'].includes(this.S.mode)) return ps.filter(p => p.score > 0).map(p => p.id);
       if (this.S.answerer) return [this.S.answerer];
       return ps.map(p => p.id);
@@ -174,7 +175,7 @@
       for (const l of this.links.values()) l.send({ k: 'sfx', s: 'round' });
       const R = this.R();
       if (R.final) {
-        const el = this.players().filter(p => p.score > 0);
+        const el = this.players().filter(p => p.score > 0 || S.rules.finalEveryone);
         if (!el.length) { this.say('В финал никто не прошёл (у всех счёт ≤ 0)'); S.v = 'results'; this.commit(); return; }
         S.v = 'finalRemove'; S.removeOrder = el.sort((a, b) => a.score - b.score).map(p => p.id); S.removeIdx = 0;
         if (R.themes.length === 1 || S.rules.finalAll) this.startFinal(); else { S.removeTurn = S.removeOrder[0]; this.startTimer('remove', 'Убирает тему', S.rules.removeT); }
@@ -190,7 +191,7 @@
       Object.assign(S, { cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, mk: {}, answers: {}, typed: {}, timer: null, readUntil: null, readHold: 0, afterRead: null, appeal: null, lastJudge: null });
       if (this.R().final) {
         const R = this.R(), nx = S.rules.finalAll ? R.themes.findIndex((_, i) => !S.played[`${S.round}.${i}.0`] && !S.removed.includes(i)) : -1;
-        if (nx >= 0 && this.players().some(p => p.score > 0)) { this.sys(`🏁 Следующая тема финала: «${R.themes[nx].name}»`); this.openQ(nx, 0); this.commit(); return; }
+        if (nx >= 0 && this.players().some(p => p.score > 0 || S.rules.finalEveryone)) { this.sys(`🏁 Следующая тема финала: «${R.themes[nx].name}»`); this.openQ(nx, 0); this.commit(); return; }
         S.v = 'results'; this.commit(); return;
       }
       S.v = 'board';
@@ -234,7 +235,11 @@
         S.special = { theme, price: Q.price }; this.startAuction();
       } else if (S.mode === 'noRisk') { S.special = { theme, price: Q.price * 2 }; S.answerer = S.chooser; S.v = 'special'; this.startTimer('splash', '', 3); setTimeout(() => this.afterSplash(), 2500); }
       else if (S.mode === 'forAll') { S.special = { theme, price: Q.price }; S.v = 'special'; this.startTimer('splash', '', 3); setTimeout(() => this.afterSplash(), 2500); }
-      else if (S.mode === 'stakeAll' || S.mode === 'final') { S.special = { theme, price: null }; S.v = 'stakes'; this.startTimer('stake', 'На ставку', S.rules.stakeT); }
+      else if (S.mode === 'stakeAll' || S.mode === 'final') { S.special = { theme, price: null }; S.v = 'stakes'; this.startTimer('stake', 'На ставку', S.rules.stakeT);
+        // у кого 0 или минус — ставка 1 автоматически
+        const low = this.eligible().filter(e => (this.mem(e) || {}).score <= 0); low.forEach(e => { S.answers[e] = Object.assign(S.answers[e] || {}, { stake: 1 }); });
+        if (low.length) this.sys(`🎲 Ставка 1 автоматически: ${low.map(e => this.mem(e).name).join(', ')}`);
+        if (low.length && this.eligible().every(e => S.answers[e] && S.answers[e].stake != null)) this.showQuestion(); }
       else this.showQuestion();
       this.commit();
     }
@@ -296,7 +301,7 @@
     }
     stake(id, v) {
       const S = this.S; if (S.v !== 'stakes' || !this.eligible().includes(id)) return;
-      const m = this.mem(id); let x = Math.round(v) || 0; x = Math.max(1, Math.min(x, m.score));
+      const m = this.mem(id); let x = Math.round(v) || 0; x = m.score <= 0 ? 1 : Math.max(1, Math.min(x, m.score));
       S.answers[id] = Object.assign(S.answers[id] || {}, { stake: x });
       if (S.rules.auto && this.eligible().every(e => S.answers[e] && S.answers[e].stake != null)) this.showQuestion();
       this.commit();
