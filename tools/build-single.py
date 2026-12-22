@@ -3,7 +3,13 @@
 import pathlib, re
 root = pathlib.Path(__file__).resolve().parent.parent
 html = (root / 'index.html').read_text(encoding='utf-8')
-html = html.replace('<link rel="stylesheet" href="css/style.css?v=26">', '<style>' + (root / 'css/style.css').read_text(encoding='utf-8') + '</style>')
+import base64
+def css(m):
+    t = (root / m.group(1).split('?')[0]).read_text(encoding='utf-8')
+    t = re.sub(r'url\(\.\./(fonts/[^)]+)\)', lambda f: 'url(data:font/woff2;base64,' + base64.b64encode((root / f.group(1)).read_bytes()).decode() + ')', t)
+    return '<style>' + t + '</style>'
+html = re.sub(r'<link rel="preload"[^>]*>\n?', '', html)
+html = re.sub(r'<link rel="stylesheet" href="([^"]+)">', css, html)
 def inline(m):
     src = (root / m.group(1).split('?')[0]).read_text(encoding='utf-8').replace('</script', '<\\/script')
     return '<script>' + src + '</script>'
