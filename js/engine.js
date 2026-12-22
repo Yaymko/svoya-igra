@@ -15,12 +15,12 @@
         v: 'lobby', round: 0, played: {}, members: [], chooser: null, cur: null, mode: null, special: null, auction: null,
         answerer: null, buzz: { open: false, order: [], wrong: [], t0: 0 }, typed: {}, marks: {}, mk: {}, answers: {}, removed: [], removeTurn: null,
         timer: null, paused: false, readUntil: null, readRem: 0, afterRead: null, hist: [], toast: null, appeal: null, lastJudge: null,
-        rules: Object.assign({}, DEF_RULES, G.LS.get('si-rules', {}), rules || {}), chat: [],
+        rules: Object.assign({}, DEF_RULES, G.LS.get('si-rules', {}), rules || {}), chat: [], gid: G.uid(8), t0: Date.now(),
       };
       this.resumable = saved && saved.S && saved.S.members && saved.S.members.length && saved.S.v !== 'lobby' ? saved : null;
       setInterval(() => this.tick(), 100);
     }
-    resume() { const s = this.resumable.S; s.members.forEach(m => m.online = false); s.timer = null; s.paused = false; s.readUntil = null; s.afterRead = null; s.appeal = null; this.S = s; this.code = this.resumable.code || this.code; this.resumable = null; this.commit(); }
+    resume() { const s = this.resumable.S; if (!s.gid) { s.gid = G.uid(8); s.t0 = Date.now(); } s.members.forEach(m => m.online = false); s.timer = null; s.paused = false; s.readUntil = null; s.afterRead = null; s.appeal = null; this.S = s; this.code = this.resumable.code || this.code; this.resumable = null; this.commit(); }
 
     // ---------- участники и связь ----------
     attach(link) {
@@ -462,12 +462,26 @@
       this.commit();
     }
 
+    // ---------- список игр (на стартовой странице) ----------
+    saveGame(force) {
+      const S = this.S; if (S.v === 'lobby' || !S.gid) return;
+      const now = Date.now(), done = S.v === 'results';
+      if (!force && this.lastGameSave && now - this.lastGameSave < 3000 && this.lastGameV === S.v) { if (!this.gameT) this.gameT = setTimeout(() => { this.gameT = null; this.saveGame(true); }, 3000); return; }
+      this.lastGameSave = now; this.lastGameV = S.v;
+      const R = this.R();
+      const e = { gid: S.gid, pkgId: this.pkg.id, rec: this.recId || null, name: this.pkg.name, code: this.code, t0: S.t0 || now, t: now, done, auto: !!S.rules.auto,
+        round: done ? '' : (R ? R.name : ''), ri: S.round, rn: this.pkg.rounds.length,
+        players: S.members.filter(m => m.role === 'player' || m.score).map(m => ({ name: m.name, avatar: m.avatar, score: m.score })).sort((a, b) => b.score - a.score) };
+      const list = (G.LS.get('si-games', []) || []).filter(g => g.gid !== e.gid);
+      list.unshift(e); G.LS.set('si-games', list.slice(0, 60));
+    }
     // ---------- рассылка ----------
     commit() { if (this.flushQ) return; this.flushQ = true; queueMicrotask(() => { this.flushQ = false; this.flush(); }); }
     flush() {
       const S = this.S;
       if (S.toast && Date.now() - S.toast.id > 8000) S.toast = null;
       G.LS.set('si-save-' + this.pkg.id, { S, code: this.code });
+      this.saveGame();
       const P = this.pub(), X = this.secret();
       for (const [cid, l] of this.links) l.send({ k: 'state', P, X: this.isShowman(cid) || (cid === this.owner && this.canHost(cid) && !S.rules.auto) ? X : null });
     }

@@ -164,3 +164,8 @@ details{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}summary
 .jdlg .jrow.jc{grid-template-columns:1fr auto auto}.jdlg input{min-width:0}
 #stage.hideimg img,#stage.hideimg video{visibility:hidden}.jdlg .mkb:nth-child(4){margin-left:0}
 @media(max-width:600px){.jdlg{right:6px;bottom:6px;width:calc(100% - 12px)}}
+.games{margin-top:18px}.games h3{margin:14px 0 4px;font-size:15px;color:var(--dim)}
+.grow{display:grid;grid-template-columns:1fr auto;gap:4px 12px;border-bottom:1px solid var(--line);padding:8px 0}.grow .gmain{cursor:pointer;min-width:0}.grow .gname{font-weight:700}
+.grow .gtop{margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.grow .gbtns{display:flex;align-items:center;gap:6px}.grow .gbtns .ok{min-height:34px;padding:4px 12px}
+.grow .gfull{display:none;grid-column:1/-1;font-size:14px;padding:4px 0 2px 8px}.grow.open .gfull{display:block}.grow.done .gname::before{content:'🏆 '}
+.grow .x{background:none;min-height:0;padding:2px 8px;color:var(--dim)}

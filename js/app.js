@@ -29,6 +29,7 @@
           <div id="hmsg" class="dim"></div>
         </section>
       </div>
+      ${gamesHTML()}
       <footer class="dim small">Работает в Chrome, Edge, Firefox, Safari. Ведущий держит вкладку открытой всю игру. <a href="https://github.com/Yaymko/svoya-igra" target="_blank" rel="noopener">Исходный код</a></footer></div>`;
     $('#via').value = LS.get('si-via', 'auto');
     $('#via').onchange = e => LS.set('si-via', e.target.value);
@@ -38,6 +39,9 @@
       const c = e.target.closest('[data-col]'); if (c) { $$('#joincard .colb').forEach(x => x.classList.toggle('on', x === c)); }
       const m = e.target.closest('[data-mode]'); if (m) { mode = m.dataset.mode; $$('.seg button').forEach(x => x.classList.toggle('on', x === m)); }
       const o = e.target.closest('[data-open]'); if (o) { const rec = await G.IDB.get(o.dataset.open); if (rec) startHost(await rec.blob.arrayBuffer(), rec.name, mode, null); }
+      const gc = e.target.closest('[data-gcont]'); if (gc) { const g = (LS.get('si-games', []) || []).find(x => x.gid === gc.dataset.gcont); if (!g) return; const rec = g.rec && await G.IDB.get(g.rec); if (!rec) { G.toast('Пакет этой игры не найден в недавних — выберите его файл .siq заново, игра продолжится'); return; } startHost(await rec.blob.arrayBuffer(), rec.name, g.auto ? 'auto' : 'host', null, g.gid); return; }
+      const gd = e.target.closest('[data-gdel]'); if (gd) { if (!confirm('Убрать игру из списка?')) return; LS.set('si-games', (LS.get('si-games', []) || []).filter(x => x.gid !== gd.dataset.gdel)); gd.closest('.grow').remove(); return; }
+      const gs = e.target.closest('[data-gshow]'); if (gs) { gs.closest('.grow').classList.toggle('open'); return; }
       const d = e.target.closest('[data-del]'); if (d) { await G.IDB.del(d.dataset.del); d.closest('.rp').remove(); }
     });
     const prof = () => { const pr = { name: $('#jn').value.trim(), avatar: ($('#joincard .avb.on') || {}).dataset?.av || p.avatar, color: ($('#joincard .colb.on') || {}).dataset?.col || p.color }; LS.set('si-profile', pr); return pr; };
@@ -53,14 +57,35 @@
     if (code) $('#jn').value ? $('#jgo').focus() : $('#jn').focus();
   }
 
-  async function startHost(buf, fname, mode, file) {
+  function gamesHTML() {
+    const list = LS.get('si-games', []) || []; if (!list.length) return '';
+    const fmt = t => new Date(t).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const live = {}; for (const g of list) { if (!(g.pkgId in live)) { const sv = LS.get('si-save-' + g.pkgId, null); live[g.pkgId] = sv && sv.S && sv.S.gid; } }
+    const row = g => {
+      const can = !g.done && live[g.pkgId] === g.gid;
+      const top = g.players.slice(0, 4).map(p => `${p.avatar || ''} ${esc(p.name)} <b>${p.score}</b>`).join(' · ');
+      return `<div class="grow ${g.done ? 'done' : ''}"><div class="gmain" data-gshow="1"><div class="gname">${esc(g.name)}</div>
+        <div class="dim small">${fmt(g.t0)} · ${g.done ? '🏆 сыграна' : `⏸ не доиграна · раунд ${g.ri + 1}/${g.rn}${g.round ? ' «' + esc(g.round) + '»' : ''}`}${g.auto ? ' · 🤖' : ''}</div>
+        <div class="small gtop">${top || '<span class="dim">без игроков</span>'}</div></div>
+        <div class="gbtns">${can ? `<button class="ok" data-gcont="${esc(g.gid)}">▶ Продолжить</button>` : !g.done ? '<span class="dim small" title="По этому пакету потом начали другую игру">сохранение заменено</span>' : ''}<button class="x" data-gdel="${esc(g.gid)}" title="Убрать из списка">✕</button></div>
+        <div class="gfull">${g.players.map((p, i) => `<div>${i + 1}. ${p.avatar || ''} ${esc(p.name)} — <b>${p.score}</b></div>`).join('')}</div></div>`;
+    };
+    const un = list.filter(g => !g.done), dn = list.filter(g => g.done);
+    return `<section class="card games"><h2>Мои игры</h2>${un.length ? `<h3>Не доиграны</h3>${un.map(row).join('')}` : ''}${dn.length ? `<h3>Сыграны</h3>${dn.map(row).join('')}` : ''}<p class="dim small">Хранится в этом браузере. Нажмите на игру, чтобы увидеть всех игроков.</p></section>`;
+  }
+
+  async function startHost(buf, fname, mode, file, contGid) {
     const msg = $('#hmsg');
     let L; try { L = await G.loadPackage(buf); } catch (err) { if (msg) msg.textContent = '❌ ' + err.message; console.error(err); return; }
     const pr = profile(); if (!pr.name) pr.name = prompt('Ваше имя:', 'Ведущий') || 'Ведущий'; LS.set('si-profile', pr);
-    G.IDB.put({ id: L.pkg.id + '|' + buf.byteLength, name: L.pkg.name, size: buf.byteLength, date: Date.now(), blob: file || new Blob([buf]) });
+    const recId = L.pkg.id + '|' + buf.byteLength;
+    G.IDB.put({ id: recId, name: L.pkg.name, size: buf.byteLength, date: Date.now(), blob: file || new Blob([buf]) });
     const code = LS.get('si-host-code-' + L.pkg.id, null) || genCode(); LS.set('si-host-code-' + L.pkg.id, code);
     const eng = new G.Engine(L.pkg, L.zip, code, cid, { auto: mode === 'auto' });
-    if (eng.resumable) { if (confirm('Есть незаконченная игра по этому пакету. Продолжить её?\n(Отмена — начать заново)')) eng.resume(); else G.LS.set('si-save-' + L.pkg.id, null); }
+    eng.recId = recId;
+    if (eng.resumable && contGid && eng.resumable.S.gid === contGid) eng.resume();
+    else if (eng.resumable && eng.resumable.S.v === 'results') G.LS.set('si-save-' + L.pkg.id, null);
+    else if (eng.resumable) { if (confirm('Есть незаконченная игра по этому пакету. Продолжить её?\n(Отмена — начать заново)')) eng.resume(); else G.LS.set('si-save-' + L.pkg.id, null); }
     eng.S.rules.auto = mode === 'auto' ? true : (eng.S.v === 'lobby' ? false : eng.S.rules.auto);
     if (eng.S.v === 'lobby') { eng.S.members.forEach(m => { if (m.id === cid) m.role = mode === 'auto' ? 'player' : 'showman'; }); }
     location.hash = eng.code; window.ENG = eng;
@@ -71,6 +96,7 @@
     client.send(Object.assign({ k: 'hello', role: 'player' }, pr));
     const net = new G.HostNet(eng.code, link => eng.attach(link), s => { client.setNet('host', (s.p2p ? '🟢' : '🔴') + ' прямая · ' + (s.relay ? '🟢' : '🔴') + ' ретранслятор'); });
     net.start(); window.NET = net;
+    window.addEventListener('pagehide', () => eng.saveGame(true));
     window.addEventListener('beforeunload', e => { if (eng.S.v !== 'lobby' && eng.S.v !== 'results') { e.preventDefault(); e.returnValue = ''; } });
     if (L.pkg.mediaStat.missing) G.toast(`В пакете не найдено ${L.pkg.mediaStat.missing} медиафайлов из ${L.pkg.mediaStat.total}`, 7000);
     setTimeout(() => client.invite(), 600);
