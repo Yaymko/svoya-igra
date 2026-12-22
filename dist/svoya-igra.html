@@ -3251,7 +3251,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
 // Движок игры. Живёт в браузере того, кто открыл пакет («сервер» комнаты).
 // Все участники (и сам создатель) общаются с ним сообщениями; движок рассылает каждому состояние.
 (function () {
-  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
+  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, finalAll: false, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
   const LABELS = { secret: '🐱 Кот в мешке', stake: '💰 Аукцион', noRisk: '🎁 Вопрос без риска', forAll: '👥 Вопрос для всех', stakeAll: '🎲 Ставки для всех', final: '🏁 Финал' };
   const SPECIAL = ['secret', 'stake', 'noRisk', 'forAll', 'stakeAll'];
 
@@ -3424,7 +3424,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
         const el = this.players().filter(p => p.score > 0);
         if (!el.length) { this.say('В финал никто не прошёл (у всех счёт ≤ 0)'); S.v = 'results'; this.commit(); return; }
         S.v = 'finalRemove'; S.removeOrder = el.sort((a, b) => a.score - b.score).map(p => p.id); S.removeIdx = 0;
-        if (R.themes.length === 1) this.startFinal(); else { S.removeTurn = S.removeOrder[0]; this.startTimer('remove', 'Убирает тему', S.rules.removeT); }
+        if (R.themes.length === 1 || S.rules.finalAll) this.startFinal(); else { S.removeTurn = S.removeOrder[0]; this.startTimer('remove', 'Убирает тему', S.rules.removeT); }
       } else {
         S.v = 'roundIntro'; this.startTimer('intro', 'Раунд начинается', 4);
         if (!S.chooser || !this.mem(S.chooser) || this.mem(S.chooser).role !== 'player') S.chooser = this.lowest();
@@ -3435,7 +3435,11 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
     toBoard() {
       const S = this.S;
       Object.assign(S, { cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, mk: {}, answers: {}, typed: {}, timer: null, readUntil: null, readHold: 0, afterRead: null, appeal: null, lastJudge: null });
-      if (this.R().final) { S.v = 'results'; this.commit(); return; }
+      if (this.R().final) {
+        const R = this.R(), nx = S.rules.finalAll ? R.themes.findIndex((_, i) => !S.played[`${S.round}.${i}.0`] && !S.removed.includes(i)) : -1;
+        if (nx >= 0 && this.players().some(p => p.score > 0)) { this.sys(`🏁 Следующая тема финала: «${R.themes[nx].name}»`); this.openQ(nx, 0); this.commit(); return; }
+        S.v = 'results'; this.commit(); return;
+      }
       S.v = 'board';
       const left = this.R().themes.some((T, ti) => T.qs.some((_, qi) => !S.played[`${S.round}.${ti}.${qi}`]));
       const over = +S.rules.roundMin > 0 && S.roundT0 && Date.now() - S.roundT0 > S.rules.roundMin * 60000;
@@ -3686,6 +3690,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
           case 'board': need(host); this.toBoard(); return;
           case 'results': need(host); S.v = 'results'; S.timer = null; break;
           case 'pick': need(host); if (S.v === 'board') this.openQ(+d.t, +d.q); return;
+          case 'stake1': need(host); if (S.v === 'stakes') { for (const e of this.eligible()) S.answers[e] = Object.assign(S.answers[e] || {}, { stake: 1 }); this.sys('🎲 Ведущий поставил всем ставку 1'); this.showQuestion(); this.commit(); } return;
           case 'mark': need(host); { let x = d.x; if (d.amt != null) { const base = this.amountFor(d.id) || 1; x = Math.abs(+d.amt) / base; if (!+d.amt) break; } this.judge(d.id, !!d.ok, true, x, !!d.z); } return;
           case 'reveal': need(host); this.reveal(); return;
           case 'showq': need(host); if (['special', 'stakes'].includes(S.v)) this.showQuestion(); break;
@@ -4115,7 +4120,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       if (v === 'catPrice') h += `<div class="row">Цена: <input type="number" data-c="catprice" value="${P.catRange.max}"></div>`;
       if (v === 'auction') h += `<div class="note">Игроки торгуются сами. Ходит: ${esc(G.nameOf(P, P.auction.turn))}</div><div class="btns">${B('bidpass', 'Пас за игрока')}${B('bidall', 'Ва-банк за игрока')}</div>`;
       if (v === 'special' && host) h += `<div class="row">Отвечает: <select data-c="answerer"><option value="">—</option>${players.map(m => `<option value="${esc(m.id)}" ${m.id === P.answerer ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div>${P.special && P.special.price != null ? `<div class="row">Цена: <input type="number" data-c="sprice" value="${P.special.price}"></div>` : ''}<div class="btns">${B('showq', 'Показать вопрос ▶', 'ok')}</div>`;
-      if (v === 'stakes' && host) { h += '<h4>Ставки</h4>' + (P.eligible || []).map(id => { const a = (X.answers || {})[id] || {}; return `<div class="prow"><span class="n">${esc(G.nameOf(P, id))}</span><input type="number" data-c="stakeset" data-id="${esc(id)}" value="${a.stake ?? ''}" placeholder="ставка"></div>`; }).join('') + `<div class="btns">${B('showq', 'Показать вопрос ▶', 'ok')}</div>`; }
+      if (v === 'stakes' && host) { h += '<h4>Ставки</h4>' + (P.eligible || []).map(id => { const a = (X.answers || {})[id] || {}; return `<div class="prow"><span class="n">${esc(G.nameOf(P, id))}</span><input type="number" data-c="stakeset" data-id="${esc(id)}" value="${a.stake ?? ''}" placeholder="ставка"></div>`; }).join('') + `<div class="btns">${B('showq', 'Показать вопрос ▶', 'ok')}${B('stake1', '1️⃣ Всем ставка 1 и вопрос')}</div>`; }
       if ((v === 'question' || v === 'answer') && host) {
         h += `<h4>Ответ</h4><div class="ansbox">${X.atype === 'point' ? 'Место на картинке — появится кружком при показе ответа' : esc((X.right || []).join(' / '))}</div>`;
         if (X.wrong && X.wrong.length) h += `<div class="note bad">Не принимать: ${esc(X.wrong.join(' / '))}</div>`;
@@ -4140,7 +4145,7 @@ Object.assign(G, { $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, toast, modal
       // настройки
       const num = (k, l) => `<div class="prow"><span class="n">${l}</span><input type="number" min="0" data-c="rule" data-k="${k}" value="${R[k]}"></div>`;
       const chk = (k, l) => `<label class="prow chk"><input type="checkbox" data-c="rule" data-k="${k}" ${R[k] ? 'checked' : ''}><span class="n">${l}</span></label>`;
-      h += `<details data-k="rules"><summary>⚙ Настройки игры</summary>${chk('auto', '🤖 Автоведущий (компьютер проверяет ответы)')}${chk('manualBuzz', 'Кнопку открывает ведущий')}${chk('penalty', 'Штраф за неверный ответ')}${chk('appeal', 'Апелляции (при автоведущем)')}${chk('autoNext', 'После верного ответа сразу к табло')}${chk('judgeDlg', 'Окно оценки ответа для ведущего')}${chk('falseStart', 'Фальстарты (кнопка открывается после чтения вопроса)')}${chk('penaltyAll', 'Штраф в вопросе для всех')}${chk('hideImg', 'Прятать картинку, пока игрок отвечает')}
+      h += `<details data-k="rules"><summary>⚙ Настройки игры</summary>${chk('auto', '🤖 Автоведущий (компьютер проверяет ответы)')}${chk('manualBuzz', 'Кнопку открывает ведущий')}${chk('penalty', 'Штраф за неверный ответ')}${chk('appeal', 'Апелляции (при автоведущем)')}${chk('autoNext', 'После верного ответа сразу к табло')}${chk('judgeDlg', 'Окно оценки ответа для ведущего')}${chk('falseStart', 'Фальстарты (кнопка открывается после чтения вопроса)')}${chk('penaltyAll', 'Штраф в вопросе для всех')}${chk('finalAll', 'Финал: играть все темы (без удаления)')}${chk('hideImg', 'Прятать картинку, пока игрок отвечает')}
         ${num('speed', 'Скорость текста, букв/с (0 — сразу)')}${num('think', 'На раздумье, с')}${num('answer', 'На ответ после кнопки, с')}${num('text', 'На письменный ответ, с')}${num('stakeT', 'На ставку, с')}${num('bidT', 'На ход в аукционе, с')}${num('pickT', 'На выбор вопроса (авто), с')}${num('removeT', 'На удаление темы (авто), с')}${num('showT', 'Показ ответа (авто), с')}${num('nextT', 'Пауза перед табло после верного, с')}${num('blockT', 'Блок за фальстарт, с')}${num('buzzWin', 'Окно одновременного нажатия, мс (0 — кто первый)')}${num('roundMin', 'Время раунда, мин (0 — без лимита)')}${num('maxPlayers', 'Максимум игроков')}
         <div class="note">0 секунд — без таймера.</div></details>`;
       if (host && X.hist && X.hist.length) h += `<details data-k="hist"><summary>История начислений</summary>${X.hist.slice().reverse().map(x => `<div class="note">${esc(G.nameOf(P, x.id))}: ${x.d > 0 ? '+' : ''}${x.d} (${esc(x.why)})</div>`).join('')}</details>`;

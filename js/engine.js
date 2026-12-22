@@ -2,7 +2,7 @@
 // Движок игры. Живёт в браузере того, кто открыл пакет («сервер» комнаты).
 // Все участники (и сам создатель) общаются с ним сообщениями; движок рассылает каждому состояние.
 (function () {
-  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
+  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, finalAll: false, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
   const LABELS = { secret: '🐱 Кот в мешке', stake: '💰 Аукцион', noRisk: '🎁 Вопрос без риска', forAll: '👥 Вопрос для всех', stakeAll: '🎲 Ставки для всех', final: '🏁 Финал' };
   const SPECIAL = ['secret', 'stake', 'noRisk', 'forAll', 'stakeAll'];
 
@@ -175,7 +175,7 @@
         const el = this.players().filter(p => p.score > 0);
         if (!el.length) { this.say('В финал никто не прошёл (у всех счёт ≤ 0)'); S.v = 'results'; this.commit(); return; }
         S.v = 'finalRemove'; S.removeOrder = el.sort((a, b) => a.score - b.score).map(p => p.id); S.removeIdx = 0;
-        if (R.themes.length === 1) this.startFinal(); else { S.removeTurn = S.removeOrder[0]; this.startTimer('remove', 'Убирает тему', S.rules.removeT); }
+        if (R.themes.length === 1 || S.rules.finalAll) this.startFinal(); else { S.removeTurn = S.removeOrder[0]; this.startTimer('remove', 'Убирает тему', S.rules.removeT); }
       } else {
         S.v = 'roundIntro'; this.startTimer('intro', 'Раунд начинается', 4);
         if (!S.chooser || !this.mem(S.chooser) || this.mem(S.chooser).role !== 'player') S.chooser = this.lowest();
@@ -186,7 +186,11 @@
     toBoard() {
       const S = this.S;
       Object.assign(S, { cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, mk: {}, answers: {}, typed: {}, timer: null, readUntil: null, readHold: 0, afterRead: null, appeal: null, lastJudge: null });
-      if (this.R().final) { S.v = 'results'; this.commit(); return; }
+      if (this.R().final) {
+        const R = this.R(), nx = S.rules.finalAll ? R.themes.findIndex((_, i) => !S.played[`${S.round}.${i}.0`] && !S.removed.includes(i)) : -1;
+        if (nx >= 0 && this.players().some(p => p.score > 0)) { this.sys(`🏁 Следующая тема финала: «${R.themes[nx].name}»`); this.openQ(nx, 0); this.commit(); return; }
+        S.v = 'results'; this.commit(); return;
+      }
       S.v = 'board';
       const left = this.R().themes.some((T, ti) => T.qs.some((_, qi) => !S.played[`${S.round}.${ti}.${qi}`]));
       const over = +S.rules.roundMin > 0 && S.roundT0 && Date.now() - S.roundT0 > S.rules.roundMin * 60000;
@@ -437,6 +441,7 @@
           case 'board': need(host); this.toBoard(); return;
           case 'results': need(host); S.v = 'results'; S.timer = null; break;
           case 'pick': need(host); if (S.v === 'board') this.openQ(+d.t, +d.q); return;
+          case 'stake1': need(host); if (S.v === 'stakes') { for (const e of this.eligible()) S.answers[e] = Object.assign(S.answers[e] || {}, { stake: 1 }); this.sys('🎲 Ведущий поставил всем ставку 1'); this.showQuestion(); this.commit(); } return;
           case 'mark': need(host); { let x = d.x; if (d.amt != null) { const base = this.amountFor(d.id) || 1; x = Math.abs(+d.amt) / base; if (!+d.amt) break; } this.judge(d.id, !!d.ok, true, x, !!d.z); } return;
           case 'reveal': need(host); this.reveal(); return;
           case 'showq': need(host); if (['special', 'stakes'].includes(S.v)) this.showQuestion(); break;
