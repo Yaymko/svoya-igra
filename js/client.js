@@ -101,10 +101,15 @@
       const P = this.P; if (!P) return;
       document.body.classList.toggle('is-host', this.isHost || this.isAdmin);
       G.setTimer(P.timer);
-      document.body.classList.toggle('paused', !!P.paused);
+      // пауза ведущего или игрок отвечает — вопрос замирает: текст, проявление картинки, звук и видео
+      const frozen = !!P.paused || (P.v === 'question' && P.mode === 'simple' && !!P.answerer);
+      document.body.classList.toggle('paused', frozen);
+      if (frozen && !this.wasFrozen) $$('#stage audio,#stage video').forEach(m => { if (!m.paused) { m.dataset.want = 1; m.pause(); } });
+      if (!frozen && this.wasFrozen && P.v === 'question') $$('#stage audio[data-auto],#stage video[data-auto]').forEach(m => m.dataset.ok && !m.ended && !m.closest('.tw-hide') && (m.currentTime > 0 || m.dataset.want) && G.playEl(m));
+      this.wasFrozen = frozen;
       let pz = $('#pause');
-      if (P.paused && !pz) { pz = document.createElement('div'); pz.id = 'pause'; pz.className = 'pausebar'; pz.textContent = '⏸ Пауза'; $('#stagewrap').appendChild(pz); $$('#stage audio,#stage video').forEach(m => m.pause()); }
-      if (!P.paused && pz) { pz.remove(); $$('#stage audio[data-auto],#stage video[data-auto]').forEach(m => m.dataset.ok && !m.ended && !m.closest('.tw-hide') && (m.currentTime > 0 || m.dataset.want) && G.playEl(m)); }
+      if (P.paused && !pz) { pz = document.createElement('div'); pz.id = 'pause'; pz.className = 'pausebar'; pz.textContent = '⏸ Пауза'; $('#stagewrap').appendChild(pz); }
+      if (!P.paused && pz) pz.remove();
       if (P.toast && P.toast.id !== this.toastId) { this.toastId = P.toast.id; G.toast(P.toast.text, 6000); }
       const meObj = this.me; const me = { id: this.cid, host: this.isHost, delMode: !!this.delMode && P.v === 'board' };
       const h = G.stageHTML(P, me), hk = h.replace(/ ld"/g, '"');
