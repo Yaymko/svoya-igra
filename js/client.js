@@ -3,6 +3,7 @@
 (function () {
   const { $, $$, esc, LS, SND } = G;
 
+  const keyName = c => ({ Space: 'Пробел', Enter: 'Enter', ShiftLeft: 'Левый Shift', ShiftRight: 'Правый Shift', ControlLeft: 'Левый Ctrl', ControlRight: 'Правый Ctrl', AltLeft: 'Левый Alt', AltRight: 'Правый Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Numpad0: 'Num 0', NumpadEnter: 'Num Enter' }[c] || c.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num '));
   class Client {
     constructor(o) {
       Object.assign(this, o); // cid, code, send(msg), isOwnerPage
@@ -39,7 +40,9 @@
       $('#hostpanel').addEventListener('change', e => this.panelChange(e));
       $('#players').addEventListener('click', e => { const c = e.target.closest('[data-pid]'); if (c && (this.isHost || this.isAdmin)) this.playerMenu(c.dataset.pid); });
       document.addEventListener('keydown', e => {
-        if (e.code === 'Space' && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName)) { e.preventDefault(); this.doBuzz(); }
+        if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('.modal')) return;
+        if (e.code === 'ArrowRight' && this.isHost) { e.preventDefault(); this.send({ k: 'host', a: 'next' }); return; }
+        if (e.code === (LS.get('si-buzzkey', 'Space')) && (e.target.tagName !== 'BUTTON' || e.code !== 'Space')) { e.preventDefault(); this.doBuzz(); }
       });
       this.setTab('chat');
     }
@@ -86,7 +89,7 @@
       if (P.paused && !pz) { pz = document.createElement('div'); pz.id = 'pause'; pz.className = 'pausebar'; pz.textContent = '⏸ Пауза'; $('#stagewrap').appendChild(pz); $$('#stage audio,#stage video').forEach(m => m.pause()); }
       if (!P.paused && pz) { pz.remove(); $$('#stage audio[data-auto],#stage video[data-auto]').forEach(m => m.dataset.ok && !m.ended && m.play().catch(() => {})); }
       if (P.toast && P.toast.id !== this.toastId) { this.toastId = P.toast.id; G.toast(P.toast.text, 6000); }
-      const meObj = this.me; const me = { id: this.cid, host: this.isHost };
+      const meObj = this.me; const me = { id: this.cid, host: this.isHost, delMode: !!this.delMode && P.v === 'board' };
       const h = G.stageHTML(P, me);
       if (h !== this.lastStage) {
         this.lastStage = h; G.stopTypewriter();
@@ -94,11 +97,48 @@
         if (P.v === 'question' && P.read && P.read.rem > 0) G.typewrite(st, P.read.speed);
         G.fillMedia();
       }
-      this.drawSline(); this.drawPlayers(); this.drawActions(); this.drawTop();
+      this.drawSline(); this.drawPlayers(); this.drawActions(); this.drawTop(); this.drawHostPoints(); this.drawJudge();
+      $('#stage').classList.toggle('hideimg', !!(P.rules.hideImg && P.v === 'question' && P.answerer && P.mode === 'simple'));
       if (this.isHost || this.isAdmin) this.drawPanel();
       $('#tab-host').style.display = this.isHost || this.isAdmin ? '' : 'none';
       if (!(this.isHost || this.isAdmin) && this.sideTab === 'host') this.setTab('chat');
       if (meObj && meObj.role === 'player' && P.v === 'board' && P.chooser === this.cid && this.lastChooseNotice !== P.round.i + ':' + Object.keys(P.marks).length + P.v) { this.lastChooseNotice = P.round.i + ':' + Object.keys(P.marks).length + P.v; }
+    }
+    drawJudge() {
+      const P = this.P, X = this.X; let d = $('#jdlg');
+      const id = P.answerer, key = id + '|' + (P.head ? P.head.theme + P.head.price : '') + '|' + (P.buzz.wrong || []).length;
+      const show = this.isHost && X && P.rules.judgeDlg !== false && !P.rules.auto && P.v === 'question' && id && !P.marks[id] && !P.textMode && this.jdlgHide !== key;
+      if (!show) { if (d) d.remove(); return; }
+      if (d && d.dataset.key === key) return;
+      if (d) d.remove();
+      const m = P.members.find(x => x.id === id) || { name: '?', avatar: '' };
+      const base = P.mode === 'noRisk' ? (+P.head.price || 0) * 2 : +P.head.price || 0;
+      const a = (X.answers || {})[id] || {}; const said = a.text || (a.opt ? 'вариант ' + a.opt : '') || (a.pt ? ((X.hints || {})[id] ? '🎯 попал в точку' : '✗ мимо точки') : '');
+      d = document.createElement('div'); d.id = 'jdlg'; d.className = 'jdlg'; d.dataset.key = key;
+      const K = (ok, k, t) => `<button class="mkb ${ok ? 'ok' : 'bad'}" data-ok="${ok}" data-k="${k}">${t}<small>${ok ? '+' : '−'}${Math.round(base * k)}</small></button>`;
+      d.innerHTML = `<div class="jhead">${m.avatar} <b>${esc(m.name)}</b> отвечает${P.head && P.head.price !== '' ? ` · ${esc(String(P.head.price))}` : ''}<button class="jx" data-x title="Скрыть">✕</button></div>
+        ${said ? `<div class="jsaid">Ответ: «${esc(said)}»</div>` : ''}
+        <div class="jright">✔ ${(X.right || []).map(esc).join(' / ') || '—'}</div>
+        <div class="jrow">${K(1, 0.5, '½ верно')}${K(1, 1, '✓ Верно')}${K(1, 2, '×2 верно')}</div>
+        <div class="jrow">${K(0, 0.5, '½ неверно')}${K(0, 1, '✗ Неверно')}${K(0, 2, '×2 неверно')}</div>
+        <div class="jrow jc"><input type="number" id="jamt" value="${base}" step="50"><button class="ok" data-amt="1">+ своё</button><button class="bad" data-amt="0">− своё</button></div>`;
+      d.addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.x != null) { this.jdlgHide = key; d.remove(); return; }
+        if (b.dataset.amt != null) { const v = Math.abs(+$('#jamt').value || 0); if (!v) return; this.send({ k: 'host', a: 'mark', id, ok: b.dataset.amt === '1', amt: v }); return; }
+        if (b.dataset.k) this.send({ k: 'host', a: 'mark', id, ok: b.dataset.ok === '1', x: +b.dataset.k });
+      });
+      $('#stagewrap').appendChild(d);
+    }
+    drawHostPoints() {
+      const P = this.P, X = this.X; G.$$('.hpp').forEach(e => e.remove());
+      if (!X || P.v !== 'question' || !P.point) return;
+      const box = $('#stage .pt'); if (!box) return;
+      const r = (X.right[0] || '').split(',').map(Number);
+      let h = '';
+      if (r.length >= 2 && !isNaN(r[0])) h += `<div class="mk hpp" title="Правильное место (видите только вы)" style="left:${r[0] * 100}%;top:${r[1] * 100}%;opacity:.75"></div>`;
+      for (const [id, a] of Object.entries(X.answers || {})) if (a.pt) h += `<div class="pp hpp ${(X.hints || {})[id] ? 'r' : 'w'}" style="left:${a.pt[0] * 100}%;top:${a.pt[1] * 100}%"><span>${esc(G.nameOf(P, id))}</span></div>`;
+      box.insertAdjacentHTML('beforeend', h);
     }
     drawTop() {
       const P = this.P; if (!P) return;
@@ -151,7 +191,7 @@
         if (P.answerer === id) main = P.rules.auto ? ansInput() : `<span class="st">🔔 Ваш ответ! Говорите голосом или напишите:</span>${ansInput()}`;
         else if (P.buzz.wrong.includes(id)) main = '<span class="st">Вы уже отвечали на этот вопрос</span>';
         else if (P.answerer) main = `<span class="st">Отвечает ${esc(G.nameOf(P, P.answerer))}…</span>`;
-        else main = `<button class="buzz ${P.buzz.open ? '' : 'closed'}" id="buzz">🔔 ОТВЕТИТЬ</button><span class="st small">${P.buzz.open ? 'или пробел' : 'ждите — раньше времени будет фальстарт'}</span>`;
+        else main = `<button class="buzz ${P.buzz.open ? '' : 'closed'}" id="buzz">🔔 ОТВЕТИТЬ</button><span class="st small">${P.buzz.open ? 'или клавиша ' + esc(keyName(LS.get('si-buzzkey', 'Space'))) : 'ждите — раньше времени будет фальстарт'}</span>`;
       } else if (P.v === 'question' && P.textMode) {
         if (!P.eligible.includes(id)) main = '<span class="st">В этом вопросе вы не участвуете (нужен счёт больше нуля)</span>';
         else main = (P.answered.includes(id) ? '<span class="st ok">✓ ответ принят, можно изменить</span>' : '') + ansInput();
@@ -202,11 +242,15 @@
     doBuzz() {
       const P = this.P, me = this.me; if (!P || !me || me.role !== 'player' || P.v !== 'question' || P.mode !== 'simple' || P.paused || P.answerer) return;
       if (Date.now() < this.falseUntil || P.buzz.wrong.includes(this.cid)) return;
-      if (!P.buzz.open) { this.falseUntil = Date.now() + 1000; G.toast('⛔ Фальстарт! Кнопка ещё закрыта — блок на 1 секунду', 1800); const b = $('#buzz'); if (b) { b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 500); } return; }
+      if (!P.buzz.open) { const bt = P.rules.blockT != null ? +P.rules.blockT : 1; this.falseUntil = Date.now() + bt * 1000; G.toast(`⛔ Фальстарт! Кнопка ещё закрыта${bt ? ' — блок на ' + bt + ' с' : ''}`, 1800); const b = $('#buzz'); if (b) { b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 500); } return; }
       this.send({ k: 'buzz' }); SND.buzz();
     }
     stageClick(e) {
       const P = this.P; if (!P) return;
+      if (this.isHost && this.delMode && P.v === 'board') {
+        const dt = e.target.closest('[data-delt]'); if (dt) { this.send({ k: 'host', a: 'delt', t: +dt.dataset.delt }); return; }
+        const dc = e.target.closest('[data-cell]'); if (dc) { const [t, q] = dc.dataset.cell.split(',').map(Number); this.send({ k: 'host', a: 'delq', t, q }); return; }
+      }
       const c = e.target.closest('[data-cell]');
       if (c && P.v === 'board') { const [t, q] = c.dataset.cell.split(',').map(Number); if (P.chooser === this.cid) this.send({ k: 'pick', t, q }); else if (this.isHost || this.isAdmin && P.rules.auto) this.send({ k: 'host', a: 'pick', t, q }); return; }
       const f = e.target.closest('[data-ft]'); if (f && P.v === 'finalRemove' && !f.classList.contains('x')) { if (P.removeTurn === this.cid) this.send({ k: 'remove', t: +f.dataset.ft }); else if (this.isHost) this.send({ k: 'host', a: 'remove', t: +f.dataset.ft }); return; }
@@ -236,12 +280,13 @@
       const players = P.members.filter(m => m.role === 'player');
       let h = '';
       if (!host && this.isAdmin) h += `<div class="note">Вы создатель комнаты${R.auto ? ' — играет автоведущий' : ''}. Здесь пауза, игроки и настройки.</div>`;
+      if (host) h += `<div class="note">⌨ Стрелка → — дальше / пропустить вопрос</div>`;
       h += `<div class="btns">${B('pause', P.paused ? '▶ Продолжить' : '⏸ Пауза', P.paused ? 'warn' : 'sec')}${host ? B('undo', '↩ Отменить начисление', 'sec', P.histN ? '' : 'disabled') : ''}${B('msg', '📢 Всем')}${host ? B('replay', '🔁 Медиа') : ''}</div>`;
       if (host || R.auto) h += `<div class="row">Раунд: <select data-c="round">${P.rounds.map((r, i) => `<option value="${i}" ${P.round && i === P.round.i && v !== 'lobby' ? 'selected' : ''}>${i + 1}. ${esc(r)}</option>`).join('')}</select></div>`;
       if (v === 'lobby') h += `<div class="btns">${B('start', '▶ Начать игру', 'ok big', players.length ? '' : 'disabled')}</div><div class="note">${players.length ? 'Игроков: ' + players.length : 'Ждём хотя бы одного игрока'}. Режим: ${R.auto ? '🤖 автоведущий (ответы проверяет компьютер)' : '🎤 живой ведущий'}. Поменять — в «Настройках» ниже.</div>`;
       if (v === 'roundIntro') h += `<div class="btns">${B('board', 'К табло ▶', 'ok')}</div>`;
       if (v === 'roundEnd') h += `<div class="btns">${B('next', 'Следующий раунд ▶', 'ok')}</div>`;
-      if (v === 'board') h += `<div class="row">Выбирает: <select data-c="chooser">${players.map(m => `<option value="${esc(m.id)}" ${m.id === P.chooser ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div><div class="note">Вопрос выбирает игрок с 👑 у себя, или кликните по табло сами.</div><div class="btns">${B('playall', '⏭ Закрыть раунд')}${B('results', '🏆 Итоги')}</div>`;
+      if (v === 'board') h += `<div class="row">Выбирает: <select data-c="chooser">${players.map(m => `<option value="${esc(m.id)}" ${m.id === P.chooser ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div><div class="note">Вопрос выбирает игрок с 👑 у себя, или кликните по табло сами.</div><div class="btns">${B('delmode', this.delMode ? '✂ Готово' : '✂ Удалить темы/вопросы', this.delMode ? 'warn' : 'sec')}${P.delN ? B('undel', '↩ Вернуть удалённое') : ''}${B('playall', '⏭ Закрыть раунд')}${B('results', '🏆 Итоги')}</div>`;
       if (v === 'cat') h += `<div class="note">🐱 Кота отдаёт ${esc(G.nameOf(P, P.cat.from))}. Можно выбрать за него — кнопки на экране.</div>`;
       if (v === 'catPrice') h += `<div class="row">Цена: <input type="number" data-c="catprice" value="${P.catRange.max}"></div>`;
       if (v === 'auction') h += `<div class="note">Игроки торгуются сами. Ходит: ${esc(G.nameOf(P, P.auction.turn))}</div><div class="btns">${B('bidpass', 'Пас за игрока')}${B('bidall', 'Ва-банк за игрока')}</div>`;
@@ -261,7 +306,7 @@
           const a = (X.answers || {})[id] || {}, mk = P.marks[id], hint = (X.hints || {})[id];
           const txt = a.text ? `«${esc(a.text)}»` : a.opt ? 'вариант ' + esc(a.opt) : a.pt ? '📍 точка' : '';
           return `<div class="prow"><span class="n">${G.avHTML(P, id)} ${esc(G.nameOf(P, id))}${txt || a.stake != null ? `<small>${txt}${a.stake != null && P.mode !== 'forAll' ? ' · ставка ' + a.stake : ''}${txt ? (hint ? ' <em class="okc">🤖 похоже на верный</em>' : ' <em class="badc">🤖 не похоже</em>') : ''}</small>` : ''}</span>
-            <button class="${mk === 'r' ? 'ok' : 'sec'} sq" data-h="mark" data-id="${esc(id)}" data-ok="1">✓</button><button class="${mk === 'w' ? 'bad' : 'sec'} sq" data-h="mark" data-id="${esc(id)}" data-ok="0">✗</button></div>`;
+            </div><div class="mkrow">${[[1, 0.5, '½'], [1, 1, '✓'], [1, 2, '×2'], [0, 0.5, '½'], [0, 1, '✗'], [0, 2, '×2']].map(([ok, k, l]) => { const on = mk === (ok ? 'r' : 'w') && ((P.mk || {})[id] || 1) === k; return `<button class="${on ? (ok ? 'ok' : 'bad') : 'sec'} mkb ${ok ? 'r' : 'w'}" data-h="mark" data-id="${esc(id)}" data-ok="${ok}" data-k="${k}" title="${ok ? 'Верно' : 'Неверно'}${k !== 1 ? ' ×' + k : ''}">${l}</button>`; }).join('')}</div>`;
         }).join('');
       }
       if (v === 'finalRemove') h += '<div class="note">Темы убирают игроки по очереди. Можно убрать за них — кликом по теме на экране.</div>';
@@ -271,8 +316,8 @@
       // настройки
       const num = (k, l) => `<div class="prow"><span class="n">${l}</span><input type="number" min="0" data-c="rule" data-k="${k}" value="${R[k]}"></div>`;
       const chk = (k, l) => `<label class="prow chk"><input type="checkbox" data-c="rule" data-k="${k}" ${R[k] ? 'checked' : ''}><span class="n">${l}</span></label>`;
-      h += `<details data-k="rules"><summary>⚙ Настройки игры</summary>${chk('auto', '🤖 Автоведущий (компьютер проверяет ответы)')}${chk('manualBuzz', 'Кнопку открывает ведущий')}${chk('penalty', 'Штраф за неверный ответ')}${chk('appeal', 'Апелляции (при автоведущем)')}
-        ${num('speed', 'Скорость текста, букв/с (0 — сразу)')}${num('think', 'На раздумье, с')}${num('answer', 'На ответ после кнопки, с')}${num('text', 'На письменный ответ, с')}${num('stakeT', 'На ставку, с')}${num('bidT', 'На ход в аукционе, с')}${num('pickT', 'На выбор вопроса (авто), с')}${num('removeT', 'На удаление темы (авто), с')}${num('showT', 'Показ ответа (авто), с')}${num('maxPlayers', 'Максимум игроков')}
+      h += `<details data-k="rules"><summary>⚙ Настройки игры</summary>${chk('auto', '🤖 Автоведущий (компьютер проверяет ответы)')}${chk('manualBuzz', 'Кнопку открывает ведущий')}${chk('penalty', 'Штраф за неверный ответ')}${chk('appeal', 'Апелляции (при автоведущем)')}${chk('autoNext', 'После верного ответа сразу к табло')}${chk('judgeDlg', 'Окно оценки ответа для ведущего')}${chk('falseStart', 'Фальстарты (кнопка открывается после чтения вопроса)')}${chk('penaltyAll', 'Штраф в вопросе для всех')}${chk('hideImg', 'Прятать картинку, пока игрок отвечает')}
+        ${num('speed', 'Скорость текста, букв/с (0 — сразу)')}${num('think', 'На раздумье, с')}${num('answer', 'На ответ после кнопки, с')}${num('text', 'На письменный ответ, с')}${num('stakeT', 'На ставку, с')}${num('bidT', 'На ход в аукционе, с')}${num('pickT', 'На выбор вопроса (авто), с')}${num('removeT', 'На удаление темы (авто), с')}${num('showT', 'Показ ответа (авто), с')}${num('nextT', 'Пауза перед табло после верного, с')}${num('blockT', 'Блок за фальстарт, с')}${num('buzzWin', 'Окно одновременного нажатия, мс (0 — кто первый)')}${num('roundMin', 'Время раунда, мин (0 — без лимита)')}${num('maxPlayers', 'Максимум игроков')}
         <div class="note">0 секунд — без таймера.</div></details>`;
       if (host && X.hist && X.hist.length) h += `<details data-k="hist"><summary>История начислений</summary>${X.hist.slice().reverse().map(x => `<div class="note">${esc(G.nameOf(P, x.id))}: ${x.d > 0 ? '+' : ''}${x.d} (${esc(x.why)})</div>`).join('')}</details>`;
       return h;
@@ -282,13 +327,14 @@
       const a = b.dataset.h, id = b.dataset.id, H = o => this.send(Object.assign({ k: 'host' }, o));
       if (a === 'msg') { const t = prompt('Сообщение всем:'); if (t) H({ a: 'msg', text: t }); }
       else if (a === 'next') H({ a: 'round', r: this.P.round.i + 1 });
-      else if (a === 'mark') H({ a: 'mark', id, ok: b.dataset.ok === '1' });
+      else if (a === 'mark') H({ a: 'mark', id, ok: b.dataset.ok === '1', x: +b.dataset.k || 1 });
       else if (a === 'timer') H({ a: 'timer', s: +b.dataset.s });
       else if (a === 'kick') { if (confirm('Удалить ' + G.nameOf(this.P, id) + ' из игры?')) H({ a: 'kick', id }); }
       else if (a === 'reset') { if (confirm('Начать заново? Счёт обнулится.')) H({ a: 'reset' }); }
       else if (a === 'bidpass') H({ a: 'bid', v: 'pass' });
       else if (a === 'bidall') H({ a: 'bid', v: 'allin' });
       else if (a === 'replay') { G.replayMedia(); H({ a: 'replay' }); }
+      else if (a === 'delmode') { this.delMode = !this.delMode; this.lastStage = ''; this.lastPanel = ''; this.paint(); }
       else H({ a });
     }
     panelChange(e) {
@@ -337,6 +383,7 @@
       const m = G.modal(`<h3>Профиль</h3><div class="row"><input id="pn" value="${esc(me.name || prof.name || '')}" maxlength="24" placeholder="Имя"></div>
         <div class="avs">${G.AVATARS.map(a => `<button class="avb ${a === (me.avatar || prof.avatar) ? 'on' : ''}" data-av="${a}">${a}</button>`).join('')}</div>
         <div class="cols">${G.COLORS.map(c => `<button class="colb ${c === (me.color || prof.color) ? 'on' : ''}" data-col="${c}" style="background:${c}"></button>`).join('')}</div>
+        <div class="row keyrow"><span class="dim">Клавиша кнопки «Ответить»:</span><button class="sec" id="pkey">${esc(keyName(LS.get('si-buzzkey', 'Space')))}</button></div>
         <div class="btns"><button class="ok" id="psave">Сохранить</button>${me.role === 'player' ? '<button class="sec" id="pspec">Стать зрителем</button>' : me.role === 'spectator' ? '<button class="sec" id="pplay">Стать игроком</button>' : ''}<button class="bad" id="pleave">Выйти из игры</button></div>
         <p class="dim">Связь: ${this.netMode === 'relay' ? 'через ретранслятор' : this.netMode === 'p2p' ? 'напрямую' : this.netMode === 'host' ? 'вы — сервер комнаты' : '—'}</p>`, (e) => {
         const a = e.target.closest('[data-av]'); if (a) { m.querySelectorAll('.avb').forEach(x => x.classList.toggle('on', x === a)); }
@@ -345,6 +392,11 @@
       m.querySelector('#psave').onclick = () => {
         const p = { name: m.querySelector('#pn').value.trim() || me.name, avatar: (m.querySelector('.avb.on') || {}).dataset?.av || me.avatar, color: (m.querySelector('.colb.on') || {}).dataset?.col || me.color };
         LS.set('si-profile', p); this.send(Object.assign({ k: 'profile' }, p)); m.remove();
+      };
+      m.querySelector('#pkey').onclick = ev => {
+        const btn = ev.currentTarget; btn.textContent = 'нажмите клавишу…';
+        const h = e => { e.preventDefault(); e.stopPropagation(); if (e.code !== 'Escape') LS.set('si-buzzkey', e.code); btn.textContent = keyName(LS.get('si-buzzkey', 'Space')); document.removeEventListener('keydown', h, true); this.lastActions = ''; this.drawActions(); };
+        document.addEventListener('keydown', h, true);
       };
       const sp = m.querySelector('#pspec'); if (sp) sp.onclick = () => { this.send({ k: 'role', role: 'spectator' }); m.remove(); };
       const pp = m.querySelector('#pplay'); if (pp) pp.onclick = () => { this.send({ k: 'role', role: 'player' }); m.remove(); };

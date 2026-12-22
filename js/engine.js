@@ -2,7 +2,7 @@
 // Движок игры. Живёт в браузере того, кто открыл пакет («сервер» комнаты).
 // Все участники (и сам создатель) общаются с ним сообщениями; движок рассылает каждому состояние.
 (function () {
-  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
+  const DEF_RULES = { auto: false, speed: 20, think: 20, answer: 20, text: 45, stakeT: 30, bidT: 20, pickT: 40, removeT: 25, catT: 25, showT: 6, nextT: 4, autoNext: true, falseStart: true, judgeDlg: true, blockT: 1, buzzWin: 0, penaltyAll: true, roundMin: 0, hideImg: false, penalty: true, manualBuzz: false, appeal: true, maxPlayers: 12 };
   const LABELS = { secret: '🐱 Кот в мешке', stake: '💰 Аукцион', noRisk: '🎁 Вопрос без риска', forAll: '👥 Вопрос для всех', stakeAll: '🎲 Ставки для всех', final: '🏁 Финал' };
   const SPECIAL = ['secret', 'stake', 'noRisk', 'forAll', 'stakeAll'];
 
@@ -13,7 +13,7 @@
       const saved = G.LS.get('si-save-' + pkg.id, null);
       this.S = {
         v: 'lobby', round: 0, played: {}, members: [], chooser: null, cur: null, mode: null, special: null, auction: null,
-        answerer: null, buzz: { open: false, order: [], wrong: [], t0: 0 }, typed: {}, marks: {}, answers: {}, removed: [], removeTurn: null,
+        answerer: null, buzz: { open: false, order: [], wrong: [], t0: 0 }, typed: {}, marks: {}, mk: {}, answers: {}, removed: [], removeTurn: null,
         timer: null, paused: false, readUntil: null, readRem: 0, afterRead: null, hist: [], toast: null, appeal: null, lastJudge: null,
         rules: Object.assign({}, DEF_RULES, G.LS.get('si-rules', {}), rules || {}), chat: [],
       };
@@ -127,7 +127,7 @@
       if (S.mode === 'noRisk') return Q.price * 2;
       return Q.price;
     }
-    deltaOf(mk, id) { const a = this.amountFor(id); if (mk === 'r') return a; if (this.S.mode === 'noRisk') return 0; if (!this.S.rules.penalty && ['simple', 'forAll'].includes(this.S.mode)) return 0; return -a; }
+    deltaOf(mk, id, k) { k = k || (this.S.mk && this.S.mk[id]) || 1; const a = Math.round(this.amountFor(id) * k); if (mk === 'r') return a; if (this.S.mode === 'noRisk') return 0; if (!this.S.rules.penalty && this.S.mode === 'simple') return 0; if (this.S.rules.penaltyAll === false && this.S.mode === 'forAll') return 0; return -a; }
     addScore(id, d, why, mark) { const m = this.mem(id); if (!m || !d) return; m.score += d; this.S.hist.push({ id, d, why, mark: mark || null }); if (this.S.hist.length > 80) this.S.hist.shift(); if (d > m.st.best) m.st.best = d; }
     startTimer(kind, label, sec) { if (!sec || sec <= 0) { this.S.timer = null; return; } this.S.timer = { kind, label, dur: sec * 1000, end: Date.now() + sec * 1000, rem: sec * 1000, done: false }; }
     lowest(ids) { const ps = (ids || this.players().map(p => p.id)).map(i => this.mem(i)).filter(Boolean); ps.sort((a, b) => a.score - b.score || Math.random() - .5); return ps[0] ? ps[0].id : null; }
@@ -145,6 +145,7 @@
       if (!['splash', 'intro', 'show'].includes(kind)) for (const l of this.links.values()) l.send({ k: 'sfx', s: 'end' });
       if (kind === 'bid') { const t = S.auction && S.auction.turn; if (t) this.bid(t, 'pass', true); return; }
       if (kind === 'appeal') { this.finishAppeal(); return; }
+      if (kind === 'show' && S.v === 'answer') { this.next(); return; }
       if (!auto) return;
       if (kind === 'pick' && S.v === 'board') { const free = []; this.R().themes.forEach((T, ti) => T.qs.forEach((_, qi) => { if (!S.played[`${S.round}.${ti}.${qi}`]) free.push([ti, qi]); })); if (free.length) { const [t, q] = free[Math.floor(Math.random() * free.length)]; this.say('Время вышло — вопрос выбран случайно'); this.openQ(t, q); } }
       else if (kind === 'cat' && S.v === 'cat') { const c = this.catCandidates(); if (c.length) this.giveCat(S.chooser, c[Math.floor(Math.random() * c.length)], true); }
@@ -154,7 +155,6 @@
       else if (kind === 'think' && S.v === 'question' && S.mode === 'simple') this.reveal();
       else if (kind === 'answer' && S.v === 'question') { if (this.textMode()) this.autoJudgeAll(); else if (S.answerer) this.judge(S.answerer, false); }
       else if (kind === 'text' && S.v === 'question') this.autoJudgeAll();
-      else if (kind === 'show' && S.v === 'answer') this.next();
       else if (kind === 'roundEnd') this.goRound(S.round + 1);
       else if (kind === 'intro' && S.v === 'roundIntro') this.toBoard();
     }
@@ -164,7 +164,8 @@
       const S = this.S;
       if (r >= this.pkg.rounds.length) { S.v = 'results'; S.timer = null; this.commit(); return; }
       if (r < 0) return;
-      Object.assign(S, { round: r, cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, answers: {}, typed: {}, removed: [], timer: null, readUntil: null, afterRead: null, appeal: null, lastJudge: null });
+      S.roundT0 = Date.now();
+      Object.assign(S, { round: r, cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, mk: {}, answers: {}, typed: {}, removed: [], timer: null, readUntil: null, afterRead: null, appeal: null, lastJudge: null });
       for (const l of this.links.values()) l.send({ k: 'sfx', s: 'round' });
       const R = this.R();
       if (R.final) {
@@ -181,11 +182,13 @@
     }
     toBoard() {
       const S = this.S;
-      Object.assign(S, { cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, answers: {}, typed: {}, timer: null, readUntil: null, afterRead: null, appeal: null, lastJudge: null });
+      Object.assign(S, { cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, mk: {}, answers: {}, typed: {}, timer: null, readUntil: null, afterRead: null, appeal: null, lastJudge: null });
       if (this.R().final) { S.v = 'results'; this.commit(); return; }
       S.v = 'board';
       const left = this.R().themes.some((T, ti) => T.qs.some((_, qi) => !S.played[`${S.round}.${ti}.${qi}`]));
-      if (!left) { S.v = 'roundEnd'; if (S.rules.auto) this.startTimer('roundEnd', 'Следующий раунд', 5); }
+      const over = +S.rules.roundMin > 0 && S.roundT0 && Date.now() - S.roundT0 > S.rules.roundMin * 60000;
+      if (over && left) this.sys('⌛ Время раунда вышло');
+      if (!left || over) { S.v = 'roundEnd'; if (S.rules.auto) this.startTimer('roundEnd', 'Следующий раунд', 5); }
       else {
         const ch = this.mem(S.chooser);
         if (!ch || ch.role !== 'player' || !this.online(ch)) { const on = this.players().filter(p => this.online(p)); if (on.length) S.chooser = on[Math.floor(Math.random() * on.length)].id; }
@@ -198,7 +201,7 @@
       const S = this.S, R = this.R(); const Q = R.themes[t] && R.themes[t].qs[q]; if (!Q) return;
       const key = `${S.round}.${t}.${q}`; if (S.played[key] && !R.final) return;
       S.played[key] = 1; S.cur = { r: S.round, t, q };
-      Object.assign(S, { marks: {}, answers: {}, typed: {}, answerer: null, special: null, auction: null, appeal: null, lastJudge: null, timer: null });
+      Object.assign(S, { marks: {}, mk: {}, answers: {}, typed: {}, answerer: null, special: null, auction: null, appeal: null, lastJudge: null, timer: null });
       S.buzz = { open: false, order: [], wrong: [], t0: 0 };
       S.mode = R.final ? 'final' : (SPECIAL.includes(Q.type) ? Q.type : 'simple');
       this.pushMedia(this.qKeys(Q), true);
@@ -282,7 +285,7 @@
     }
     showQuestion() {
       const S = this.S, Q = this.curQ();
-      Object.assign(S, { v: 'question', marks: {}, timer: null, readUntil: null, afterRead: null, typed: {} });
+      Object.assign(S, { v: 'question', marks: {}, mk: {}, timer: null, readUntil: null, afterRead: null, typed: {} });
       if (S.mode === 'forAll') S.answers = {};
       let pa;
       if (S.mode === 'simple') { S.buzz = { open: false, order: [], wrong: [], t0: 0 }; pa = S.rules.manualBuzz && !S.rules.auto ? null : { buzz: true, kind: 'think', label: 'На раздумье', sec: S.rules.think }; }
@@ -290,7 +293,8 @@
       else pa = { kind: 'answer', label: 'Отвечает ' + (this.mem(S.answerer) || {}).name, sec: S.rules.think + S.rules.answer };
       const chars = Q.items.filter(i => i.type === 'text').reduce((n, i) => n + i.v.length, 0);
       const ms = S.rules.speed > 0 ? chars / S.rules.speed * 1000 + 400 : 0;
-      if (ms > 400) { S.readUntil = Date.now() + ms; S.afterRead = pa; }
+      if (ms > 400 && pa && pa.buzz && S.rules.falseStart === false) { S.readUntil = Date.now() + ms; S.afterRead = null; S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer(pa.kind, pa.label, pa.sec + Math.round(ms / 1000)); }
+      else if (ms > 400) { S.readUntil = Date.now() + ms; S.afterRead = pa; }
       else if (pa) { if (pa.buzz) { S.buzz.open = true; S.buzz.t0 = Date.now(); } this.startTimer(pa.kind, pa.label, pa.sec); }
     }
     openBuzz() { const S = this.S; S.readUntil = null; S.afterRead = null; S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer('think', 'На раздумье', S.rules.think); this.commit(); }
@@ -299,8 +303,17 @@
       if (!m || m.role !== 'player' || S.v !== 'question' || S.mode !== 'simple' || !S.buzz.open || S.buzz.wrong.includes(id) || S.buzz.order.includes(id)) return;
       S.buzz.order.push(id);
       if (S.buzz.order.length === 1) { m.st.first++; m.st.rt += Date.now() - S.buzz.t0; m.st.rn++; }
+      const win = +S.rules.buzzWin || 0;
+      if (win > 0 && !S.answerer) { if (S.buzz.order.length === 1) setTimeout(() => this.pickBuzz(), win); this.commit(); return; }
       if (!S.answerer) { S.answerer = id; S.buzz.open = false; this.startTimer('answer', 'Отвечает ' + m.name, S.rules.answer); for (const l of this.links.values()) l.send({ k: 'sfx', s: 'buzz' }); }
       this.commit();
+    }
+    pickBuzz() {
+      const S = this.S; if (S.v !== 'question' || S.answerer || !S.buzz.order.length) return;
+      const cand = S.buzz.order.filter(i => !S.buzz.wrong.includes(i)); const id = cand[Math.floor(Math.random() * cand.length)]; if (!id) return;
+      const m = this.mem(id); S.answerer = id; S.buzz.open = false; this.startTimer('answer', 'Отвечает ' + m.name, S.rules.answer);
+      if (cand.length > 1) this.sys(`🔔 Нажали почти одновременно: ${cand.map(i => this.mem(i).name).join(', ')} — отвечает ${m.name}`);
+      for (const l of this.links.values()) l.send({ k: 'sfx', s: 'buzz' }); this.commit();
     }
     answer(id, d) {
       const S = this.S, Q = this.curQ(); if (S.v !== 'question' || !Q) return;
@@ -326,11 +339,13 @@
       if (!val.text) return false;
       return G.FUZ.check(val.text, Q.right, Q.wrong);
     }
-    judge(id, ok, byHost) {
+    judge(id, ok, byHost, k) {
       const S = this.S, m = this.mem(id); if (!m) return;
-      const cur = S.marks[id], want = ok ? 'r' : 'w';
-      if (cur) this.addScore(id, -this.deltaOf(cur, id), 'отмена');
-      if (cur === want && byHost) { delete S.marks[id]; this.commit(); return; }
+      S.mk = S.mk || {};
+      const cur = S.marks[id], want = ok ? 'r' : 'w', curK = S.mk[id] || 1, kk = +k > 0 && +k <= 100 ? +k : 1;
+      if (cur) this.addScore(id, -this.deltaOf(cur, id, curK), 'отмена');
+      if (cur === want && curK === kk && byHost) { delete S.marks[id]; delete S.mk[id]; if (cur) m.st[cur]--; this.commit(); return; }
+      S.mk[id] = kk;
       if (cur) m.st[cur]--;
       S.marks[id] = want; m.st[want]++;
       const d = this.deltaOf(want, id); this.addScore(id, d, ok ? 'верно' : 'неверно', want);
@@ -339,9 +354,9 @@
       for (const l of this.links.values()) l.send({ k: 'sfx', s: ok ? 'right' : 'wrong' });
       this.sys(`${ok ? '✅' : '❌'} ${m.name}${shown ? ': «' + shown + '»' : ''} ${d > 0 ? '+' : ''}${d || ''}`);
       if (!this.textMode() && S.v === 'question') {
-        if (ok) { S.chooser = id; this.reveal(); return; }
+        if (ok) { S.chooser = id; this.reveal(); if (!S.rules.auto && S.rules.autoNext) { this.startTimer('show', 'К табло через', S.rules.nextT); this.commit(); } return; }
         if (S.mode === 'simple') {
-          S.buzz.wrong.push(id); S.buzz.order = S.buzz.order.filter(x => x !== id); S.answerer = null;
+          S.buzz.wrong.push(id); S.buzz.order = []; S.answerer = null;
           const rest = this.players().filter(p => this.online(p) && !S.buzz.wrong.includes(p.id));
           if (!rest.length) { this.reveal(); return; }
           S.buzz.open = true; S.buzz.t0 = Date.now(); this.startTimer('think', 'На раздумье', Math.max(5, Math.round(S.rules.think / 2)));
@@ -375,7 +390,7 @@
       S.appeal = null;
       if (yes > no) {
         const m = this.mem(A.id);
-        this.addScore(A.id, -this.deltaOf('w', A.id), 'апелляция'); m.st.w--; S.marks[A.id] = 'r'; m.st.r++; this.addScore(A.id, this.deltaOf('r', A.id), 'апелляция принята', 'r');
+        this.addScore(A.id, -this.deltaOf('w', A.id), 'апелляция'); m.st.w--; S.marks[A.id] = 'r'; S.mk[A.id] = 1; m.st.r++; this.addScore(A.id, this.deltaOf('r', A.id), 'апелляция принята', 'r');
         this.sys(`⚖️ Апелляция принята (${yes}:${no}) — ${m.name} получает очки`);
       } else this.sys(`⚖️ Апелляция отклонена (${yes}:${no})`);
       if (S.rules.auto && S.v === 'answer') this.startTimer('show', 'Дальше через', S.rules.showT); else S.timer = null;
@@ -402,11 +417,11 @@
           case 'board': need(host); this.toBoard(); return;
           case 'results': need(host); S.v = 'results'; S.timer = null; break;
           case 'pick': need(host); if (S.v === 'board') this.openQ(+d.t, +d.q); return;
-          case 'mark': need(host); this.judge(d.id, !!d.ok, true); return;
+          case 'mark': need(host); { let x = d.x; if (d.amt != null) { const base = this.amountFor(d.id) || 1; x = Math.abs(+d.amt) / base; if (!+d.amt) break; } this.judge(d.id, !!d.ok, true, x); } return;
           case 'reveal': need(host); this.reveal(); return;
           case 'showq': need(host); if (['special', 'stakes'].includes(S.v)) this.showQuestion(); break;
           case 'openbuzz': need(host); this.openBuzz(); return;
-          case 'unplay': need(host); for (const [pid, mk] of Object.entries(S.marks)) { this.addScore(pid, -this.deltaOf(mk, pid), 'вопрос возвращён'); const m = this.mem(pid); if (m) m.st[mk]--; } delete S.played[`${S.cur.r}.${S.cur.t}.${S.cur.q}`]; this.toBoard(); return;
+          case 'unplay': need(host); for (const [pid, mk] of Object.entries(S.marks)) { this.addScore(pid, -this.deltaOf(mk, pid, (S.mk || {})[pid]), 'вопрос возвращён'); const m = this.mem(pid); if (m) m.st[mk]--; } delete S.played[`${S.cur.r}.${S.cur.t}.${S.cur.q}`]; this.toBoard(); return;
           case 'skip': need(host); this.toBoard(); return;
           case 'playall': need(host); this.R().themes.forEach((T, ti) => T.qs.forEach((_, qi) => S.played[`${S.round}.${ti}.${qi}`] = 1)); this.toBoard(); return;
           case 'pause': need(host || owner); S.paused = !S.paused;
@@ -432,6 +447,11 @@
             else if (!S.members.some(x => x.role === 'showman')) { const o = this.mem(this.owner); if (o) o.role = 'showman'; }
             G.LS.set('si-rules', S.rules); break;
           case 'remove': need(host); this.removeTheme(+d.t); return;
+          case 'delq': need(host); if (S.v === 'board') { const key = `${S.round}.${+d.t}.${+d.q}`; if (!S.played[key]) { S.played[key] = 1; (S.deleted = S.deleted || []).push({ q: key }); } this.toBoard(); } return;
+          case 'delt': need(host); if (S.v === 'board') { S.delThemes = S.delThemes || {}; const tk = `${S.round}.${+d.t}`; S.delThemes[tk] = 1; (S.deleted = S.deleted || []).push({ t: tk });
+            this.R().themes[+d.t].qs.forEach((_, qi) => { const key = `${S.round}.${+d.t}.${qi}`; if (!S.played[key]) { S.played[key] = 1; S.deleted.push({ q: key }); } }); this.toBoard(); } return;
+          case 'undel': need(host); { const keep = []; for (const x of (S.deleted || [])) { const r = +(x.q || x.t).split('.')[0]; if (r !== S.round) { keep.push(x); continue; } if (x.q) delete S.played[x.q]; if (x.t) delete S.delThemes[x.t]; } S.deleted = keep; } if (S.v === 'roundEnd') S.v = 'board'; this.toBoard(); return;
+          case 'next': need(host); if (S.v === 'question' || S.v === 'answer') this.toBoard(); else if (['special', 'stakes'].includes(S.v)) this.showQuestion(); else if (S.v === 'roundIntro') this.toBoard(); else if (S.v === 'roundEnd' || S.v === 'lobby') this.goRound(S.v === 'lobby' ? 0 : S.round + 1); else break; return;
           case 'reset': need(owner || host); Object.assign(S, { v: 'lobby', round: 0, played: {}, chooser: null, cur: null, hist: [], timer: null }); S.members.forEach(m => { m.score = 0; m.st = { r: 0, w: 0, first: 0, rt: 0, rn: 0, best: 0 }; }); break;
           case 'bid': need(host); this.bid(id, d.v); return;
           case 'give_cat': need(host); this.giveCat(id, d.to); return;
@@ -457,14 +477,14 @@
         round: R ? { i: S.round, n: this.pkg.rounds.length, name: R.name, final: R.final, themes: R.themes.map(t => t.name) } : null,
         rounds: this.pkg.rounds.map(r => r.name),
         members: S.members.map(m => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, role: m.role, online: this.online(m), score: m.score })),
-        chooser: S.chooser, rules: S.rules, paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, lastJudge: S.lastJudge,
+        chooser: S.chooser, rules: S.rules, paused: S.paused, toast: S.toast, mode: S.mode, answerer: S.answerer, marks: S.marks, mk: S.mk || {}, lastJudge: S.lastJudge,
         buzz: { open: S.buzz.open, order: S.buzz.order, wrong: S.buzz.wrong },
         timer: S.timer ? { label: S.timer.label, dur: S.timer.dur, rem: S.paused ? S.timer.rem : Math.max(0, S.timer.end - Date.now()), frozen: S.paused, kind: S.timer.kind } : null,
         read: S.v === 'question' && S.readUntil ? { speed: S.rules.speed, rem: S.paused ? S.readRem : S.readUntil - Date.now() } : null,
-        roundKeys: this.roundKeys().length, histN: S.hist.length,
+        roundKeys: this.roundKeys().length, histN: S.hist.length, delN: (S.deleted || []).filter(x => +(x.q || x.t).split('.')[0] === S.round).length,
         appeal: S.appeal ? { id: S.appeal.id, voters: S.appeal.voters, n: Object.keys(S.appeal.votes).length, voted: Object.keys(S.appeal.votes) } : null,
       };
-      if (['board', 'roundEnd'].includes(S.v) && R) P.board = R.themes.map((T2, ti) => ({ name: T2.name, cells: T2.qs.map((q, qi) => ({ p: q.price, x: !!S.played[`${S.round}.${ti}.${qi}`] })) }));
+      if (['board', 'roundEnd'].includes(S.v) && R) P.board = R.themes.map((T2, ti) => ({ name: T2.name, del: !!(S.delThemes || {})[`${S.round}.${ti}`], cells: T2.qs.map((q, qi) => ({ p: q.price, x: !!S.played[`${S.round}.${ti}.${qi}`] })) }));
       if (S.v === 'finalRemove') { P.fthemes = R.themes.map((t, i) => ({ name: t.name, x: S.removed.includes(i) })); P.removeTurn = S.removeTurn; }
       if (S.v === 'auction' && S.auction) { const A = S.auction; P.auction = { turn: A.turn, high: A.high, passed: A.passed, order: A.order, allin: A.allin, opts: this.bidOptions(A.turn) }; }
       if (S.v === 'cat') P.cat = { from: S.chooser, cands: this.catCandidates() };
