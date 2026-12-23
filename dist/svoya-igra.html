@@ -3943,6 +3943,7 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
       const R = this.R();
       if (R.final) {
         const el = this.players().filter(p => p.score > 0 || S.rules.finalEveryone);
+        if (!this.players().length) { S.removed = []; S.v = 'board'; this.sys('🧪 Прогон без игроков: финал открыт как табло'); this.commit(); return; }
         if (!el.length) { this.say('В финал никто не прошёл (у всех счёт ≤ 0)'); S.v = 'results'; this.commit(); return; }
         S.v = 'finalRemove'; S.removeOrder = el.sort((a, b) => a.score - b.score).map(p => p.id); S.removeIdx = 0;
         if (R.themes.length === 1 || S.rules.finalAll) this.startFinal(); else { S.removeTurn = S.removeOrder[0]; this.startTimer('remove', 'Убирает тему', S.rules.removeT); }
@@ -3956,6 +3957,7 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
     toBoard() {
       const S = this.S;
       Object.assign(S, { cur: null, mode: null, special: null, auction: null, answerer: null, marks: {}, mk: {}, answers: {}, typed: {}, timer: null, readUntil: null, readHold: 0, afterRead: null, appeal: null, lastJudge: null });
+      if (this.R().final && !this.players().length) { const R = this.R(); if (R.themes.some((_, i) => !S.played[`${S.round}.${i}.0`])) { S.v = 'board'; this.commit(); return; } S.v = 'results'; this.commit(); return; }
       if (this.R().final) {
         const R = this.R(), nx = S.rules.finalAll ? R.themes.findIndex((_, i) => !S.played[`${S.round}.${i}.0`] && !S.removed.includes(i)) : -1;
         if (nx >= 0 && this.players().some(p => p.score > 0 || S.rules.finalEveryone)) { this.sys(`🏁 Следующая тема финала: «${R.themes[nx].name}»`); this.openQ(nx, 0); this.commit(); return; }
@@ -3990,6 +3992,10 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
       Object.assign(S, { marks: {}, mk: {}, answers: {}, typed: {}, answerer: null, special: null, auction: null, appeal: null, lastJudge: null, timer: null });
       S.buzz = { open: false, order: [], wrong: [], t0: 0 };
       S.mode = R.final ? 'final' : (SPECIAL.includes(Q.type) ? Q.type : 'simple');
+      // выбирающего нет (вопрос открыл ведущий) — кота отдаёт / аукцион начинает игрок с наименьшим счётом
+      if (this.players().length && !(this.mem(S.chooser) && this.mem(S.chooser).role === 'player')) S.chooser = this.lowest();
+      // прогон пакета без игроков: кот, аукцион, ставки и финал показываем сразу как обычный вопрос
+      if (S.mode !== 'simple' && S.mode !== 'forAll' && !this.players().length) { S.solo = true; S.mode = 'simple'; this.sys('🧪 Прогон без игроков: ' + (LABELS[R.final ? 'final' : Q.type] || 'вопрос') + ' показан сразу'); } else S.solo = false;
       this.pushMedia(this.qKeys(Q), true);
       const theme = R.themes[t].name;
       if (S.mode === 'secret') {
@@ -4062,7 +4068,7 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
     endAuction() {
       const S = this.S, A = S.auction;
       if (A.high) { S.answerer = A.high.id; S.special.price = A.high.v; }
-      else { S.answerer = S.chooser; S.special.price = this.curQ().price; }
+      else { const ch = this.mem(S.chooser); S.answerer = ch && ch.role === 'player' ? S.chooser : (A.order[0] || this.lowest()); S.special.price = this.curQ().price; }
       this.sys(`💰 Отвечает ${this.mem(S.answerer).name} за ${S.special.price}`);
       S.v = 'special'; this.startTimer('splash', '', 3); setTimeout(() => this.afterSplash(), 2000); this.commit();
     }
