@@ -61,6 +61,12 @@
         if (e.code === 'ArrowRight' && this.isHost) { e.preventDefault(); this.send({ k: 'host', a: 'next' }); return; }
         if (e.code === (LS.get('si-buzzkey', 'Space')) && (e.target.tagName !== 'BUTTON' || e.code !== 'Space')) { e.preventDefault(); this.doBuzz(); }
       });
+      // запасная кнопка «Ответить» на мышке (по умолчанию правая), выбирается в профиле
+      const mouseBtn = () => ({ right: 2, middle: 1 })[LS.get('si-buzzmouse', 'right')];
+      const playing = () => { const me = this.me; return me && me.role === 'player' && this.P && this.P.v === 'question'; };
+      document.addEventListener('mousedown', e => { if (e.button !== mouseBtn() || !playing() || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.closest('.modal,#side')) return; e.preventDefault(); this.doBuzz(); });
+      document.addEventListener('contextmenu', e => { if (mouseBtn() === 2 && playing() && !/INPUT|TEXTAREA/.test(e.target.tagName) && !e.target.closest('.modal,#side')) e.preventDefault(); });
+      document.addEventListener('auxclick', e => { if (e.button === 1 && mouseBtn() === 1 && playing()) e.preventDefault(); });
       this.setTab('chat');
     }
     setTab(t) { this.sideTab = t; $$('.stabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $('#hostpanel').style.display = t === 'host' ? '' : 'none'; $('#chatbox').style.display = t === 'chat' ? '' : 'none'; if (t === 'chat') { this.unread = 0; this.drawUnread(); const l = $('#chatlog'); l.scrollTop = l.scrollHeight; } }
@@ -235,7 +241,7 @@
         else if (this.teamOut()) main = '<span class="st">Ваша команда уже ответила неверно — ждём других</span>';
         else if (P.answerer) main = `<span class="st">Отвечает ${esc(G.nameOf(P, P.answerer))}…</span>`;
         else if ((P.buzz.pass || []).includes(id)) main = '<span class="st">🙅 Вы спасовали — ждём остальных</span>';
-        else main = `<button class="buzz ${P.buzz.open ? '' : 'closed'}" id="buzz">🔔 ОТВЕТИТЬ</button><button class="sec pass" data-act="pass" title="Не знаю — пропустить">🙅 Пас</button><span class="st small">${P.buzz.open ? 'или клавиша ' + esc(keyName(LS.get('si-buzzkey', 'Space'))) : 'ждите — раньше времени будет фальстарт'}</span>`;
+        else main = `<button class="buzz ${P.buzz.open ? '' : 'closed'}" id="buzz">🔔 ОТВЕТИТЬ</button><button class="sec pass" data-act="pass" title="Не знаю — пропустить">🙅 Пас</button><span class="st small">${P.buzz.open ? 'или клавиша ' + esc(keyName(LS.get('si-buzzkey', 'Space'))) + (({ right: 'правая кнопка мыши', middle: 'колёсико мыши', off: '' })[LS.get('si-buzzmouse', 'right')] ? ', ' + ({ right: 'правая кнопка мыши', middle: 'колёсико мыши', off: '' })[LS.get('si-buzzmouse', 'right')] : '') : 'ждите — раньше времени будет фальстарт'}</span>`;
       } else if (P.v === 'question' && P.textMode) {
         if (!P.eligible.includes(id)) main = '<span class="st">В этом вопросе вы не участвуете (нужен счёт больше нуля)</span>';
         else main = (P.answered.includes(id) ? '<span class="st ok">✓ ответ принят, можно изменить</span>' : '') + ansInput();
@@ -446,6 +452,7 @@
         <div class="avs">${G.AVATARS.map(a => `<button class="avb ${a === (me.avatar || prof.avatar) ? 'on' : ''}" data-av="${a}">${a}</button>`).join('')}</div>
         <div class="cols">${G.COLORS.map(c => `<button class="colb ${c === (me.color || prof.color) ? 'on' : ''}" data-col="${c}" style="background:${c}"></button>`).join('')}</div>
         <div class="row keyrow"><span class="dim">Клавиша кнопки «Ответить»:</span><button class="sec" id="pkey">${esc(keyName(LS.get('si-buzzkey', 'Space')))}</button></div>
+        <div class="row keyrow"><span class="dim">И ещё на мышке:</span><select id="pmouse">${[['right', '🖱 Правая кнопка'], ['middle', '🖱 Колёсико (нажатие)'], ['off', 'Не использовать']].map(([v, t]) => `<option value="${v}" ${LS.get('si-buzzmouse', 'right') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
         <div class="btns"><button class="ok" id="psave">Сохранить</button>${me.role === 'player' ? '<button class="sec" id="pspec">Стать зрителем</button>' : me.role === 'spectator' ? '<button class="sec" id="pplay">Стать игроком</button>' : ''}<button class="sec" id="pstats">📊 Моя статистика</button><button class="bad" id="pleave">Выйти из игры</button></div>
         <p class="dim">Связь: ${this.netMode === 'relay' ? 'через ретранслятор' : this.netMode === 'p2p' ? 'напрямую' : this.netMode === 'host' ? 'вы — сервер комнаты' : '—'}</p>`, (e) => {
         const a = e.target.closest('[data-av]'); if (a) { m.querySelectorAll('.avb').forEach(x => x.classList.toggle('on', x === a)); }
@@ -455,6 +462,7 @@
         const p = { name: m.querySelector('#pn').value.trim() || me.name, avatar: (m.querySelector('.avb.on') || {}).dataset?.av || me.avatar, color: (m.querySelector('.colb.on') || {}).dataset?.col || me.color };
         LS.set('si-profile', p); this.send(Object.assign({ k: 'profile' }, p)); m.remove();
       };
+      m.querySelector('#pmouse').onchange = ev => { LS.set('si-buzzmouse', ev.target.value); this.lastActions = ''; this.drawActions(); };
       m.querySelector('#pstats').onclick = () => { m.remove(); G.stats.open(); };
       m.querySelector('#pkey').onclick = ev => {
         const btn = ev.currentTarget; btn.textContent = 'нажмите клавишу…';
