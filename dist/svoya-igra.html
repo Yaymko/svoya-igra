@@ -3076,6 +3076,14 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
       setTimeout(() => { if (!done) { done = true; try { cl.end(true); } catch (x) {} rej(new Error('timeout')); } }, 9000);
     });
   }
+  // Прямой канал WebRTC, сигналы которого идут через ретранслятор (без сервера PeerJS — его режут в РФ)
+  const DC_CHUNK = 60 * 1024;
+  function waitGather(pc, ms) { return new Promise(r => { if (pc.iceGatheringState === 'complete') return r(); const t = setTimeout(r, ms); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); r(); } }); }); }
+  async function dcSendMedia(dc, key, mime, buf) {
+    const n = Math.max(1, Math.ceil(buf.byteLength / DC_CHUNK)); const id = G.uid(6);
+    for (let i = 0; i < n; i++) { while (dc.readyState === 'open' && dc.bufferedAmount > 1 << 20) await G.sleep(20); if (dc.readyState !== 'open') return false; dc.send(frame(1, { k: 'mc', id, key, mime, i, n }, buf.slice(i * DC_CHUNK, (i + 1) * DC_CHUNK))); }
+    return true;
+  }
   // Сборка медиа, пришедшего кусками
   function makeAssembler(onMedia) {
     const parts = {};
@@ -3160,13 +3168,14 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
         const self = this;
         link = {
           cid, kind: 'relay', cl, closed: false, seen: Date.now(),
-          send(m) { if (!this.closed) self.pub(this.cl, cid, 0, m).catch(() => {}); },
+          send(m) { if (this.closed) return; if (this.dc && this.dc.readyState === 'open') { try { this.dc.send(frame(0, m)); return; } catch (e) {} } self.pub(this.cl, cid, 0, m).catch(() => {}); },
           async sendMedia(key, mime, buf) {
+            if (this.dc && this.dc.readyState === 'open') return dcSendMedia(this.dc, key, mime, buf);
             const n = Math.max(1, Math.ceil(buf.byteLength / CHUNK)); const id = G.uid(6);
             for (let i = 0; i < n; i++) { if (this.closed) return false; await self.pub(this.cl, cid, 1, { k: 'mc', id, key, mime, i, n }, buf.slice(i * CHUNK, (i + 1) * CHUNK)); await G.sleep(15); }
             return true;
           },
-          close(silent) { if (this.closed) return; this.closed = true; if (self.links.get(cid) === link) self.links.delete(cid); if (!silent) link.onclose && link.onclose(); },
+          close(silent) { if (this.closed) return; this.closed = true; try { this.pc && this.pc.close(); } catch (e) {} if (self.links.get(cid) === link) self.links.delete(cid); if (!silent) link.onclose && link.onclose(); },
         };
         this.links.set(cid, link);
         link.send({ k: 'rwelcome' });
@@ -3175,7 +3184,20 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
       }
       link.seen = Date.now(); link.cl = cl;
       if (f.head.k === 'rping') return;
+      if (f.head.k === 'rtc-offer') { this.rtcAnswer(link, f.head.sdp).catch(e => console.warn('rtc', e)); return; }
       link.onmsg && link.onmsg(f.head);
+    }
+    async rtcAnswer(link, sdp) {
+      try { link.pc && link.pc.close(); } catch (e) {}
+      const pc = link.pc = new RTCPeerConnection({ iceServers: ICE });
+      pc.ondatachannel = e => {
+        const dc = e.channel; dc.binaryType = 'arraybuffer';
+        dc.onopen = () => { link.dc = dc; };
+        dc.onclose = () => { if (link.dc === dc) link.dc = null; };
+        dc.onmessage = ev => { let f; try { f = unframe(new Uint8Array(ev.data)); } catch (x) { return; } link.seen = Date.now(); if (f.head.k === 'rping') return; link.onmsg && link.onmsg(f.head); };
+      };
+      await pc.setRemoteDescription({ type: 'offer', sdp }); await pc.setLocalDescription(await pc.createAnswer()); await waitGather(pc, 2500);
+      link.send({ k: 'rtc-answer', sdp: pc.localDescription.sdp });
     }
     pingRelay() {
       for (const l of this.links.values()) if (l.kind === 'relay') { if (Date.now() - l.seen > 20000) l.close(); else l.send({ k: 'rping' }); }
@@ -3191,15 +3213,18 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
       clearInterval(this.pingT); clearInterval(this.watchT);
       try { this.peer && this.peer.destroy(); } catch (e) {} this.peer = null;
       try { this.cl && this.cl.end(true); } catch (e) {} this.cl = null;
+      try { this.rtcPc && this.rtcPc.close(); } catch (e) {} this.rtcPc = null; this.dc = null; this.asm = null;
       this.mode = null;
     }
     async tryConnect() {
       if (this.stopped) return;
       this.attempt++;
       const pref = G.URLP.get('via') || G.LS.get('si-via', 'auto');
-      if (pref !== 'relay') {
+      // если сервер PeerJS у этого игрока недоступен (так бывает в РФ), сразу идём через ретранслятор — прямой канал всё равно поднимется
+      const noPeer = Date.now() - (G.LS.get('si-nopeer', 0) || 0) < 864e5 && this.attempt % 3 !== 0;
+      if (pref !== 'relay' && !noPeer) {
         this.h.status('Соединяюсь напрямую…');
-        if (await this.tryP2P()) return;
+        if (await this.tryP2P()) { G.LS.set('si-nopeer', 0); return; }
       }
       if (this.stopped) return;
       this.h.status('Прямое соединение не вышло, подключаюсь через ретранслятор…');
@@ -3212,7 +3237,7 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
         let done = false; const fin = ok => { if (done) return; done = true; clearTimeout(to); if (!ok) { try { peer.destroy(); } catch (e) {} } res(ok); };
         const peer = new Peer(PREFIX + 'c-' + G.uid(10), peerCfg());
         const to = setTimeout(() => fin(false), 9000);
-        peer.on('error', err => { if (err.type === 'peer-unavailable') this.h.status('Комната не найдена напрямую…'); fin(false); });
+        peer.on('error', err => { if (err.type === 'peer-unavailable') this.h.status('Комната не найдена напрямую…'); if (['network', 'server-error', 'socket-error'].includes(err.type)) G.LS.set('si-nopeer', Date.now()); fin(false); });
         peer.on('open', () => {
           const ctl = peer.connect(PREFIX + this.code, { reliable: true, label: 'ctl', metadata: { cid: this.cid } });
           ctl.on('open', () => {
@@ -3235,7 +3260,7 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
         if (this.stopped) return false;
         let cl; try { cl = await connectBroker(url); } catch (e) { continue; }
         const ok = await new Promise(res => {
-          const asm = makeAssembler(m => this.h.msg(m));
+          const asm = this.asm = this.asm || makeAssembler(m => this.h.msg(m));
           let welcomed = false;
           cl.subscribe(this.crypto.topic + '/c/' + this.cid, { qos: 0 }, () => {
             this.cl = cl; this.lastSeen = Date.now();
@@ -3249,6 +3274,7 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
             if (f.type === 1) return asm(f.head, f.data);
             if (f.head.k === 'rwelcome') { if (!welcomed) { welcomed = true; res(true); } return; }
             if (f.head.k === 'rping') return;
+            if (f.head.k === 'rtc-answer') { if (this.rtcPc) this.rtcPc.setRemoteDescription({ type: 'answer', sdp: f.head.sdp }).catch(() => {}); return; }
             this.h.msg(f.head);
           });
         });
@@ -3256,10 +3282,24 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
           this.mode = 'relay';
           this.pingT = setInterval(() => this.send({ k: 'rping' }), 5000);
           this.watchT = setInterval(() => { if (Date.now() - this.lastSeen > 20000) this.lost(); }, 3000);
-          this.h.open('relay'); return true;
+          this.h.open('relay'); setTimeout(() => this.rtcUpgrade(), 800); return true;
         }
       }
       return false;
+    }
+    // после входа через ретранслятор пробуем прямой канал: сигналы через тот же ретранслятор, STUN — любые доступные
+    async rtcUpgrade() {
+      if (this.stopped || this.mode !== 'relay' || G.URLP.get('nortc')) return;
+      try {
+        const relaySend = this.send; const pc = this.rtcPc = new RTCPeerConnection({ iceServers: ICE });
+        const dc = pc.createDataChannel('d', { ordered: true }); dc.binaryType = 'arraybuffer';
+        const asm = this.asm || (this.asm = makeAssembler(m => this.h.msg(m)));
+        dc.onmessage = ev => { let f; try { f = unframe(new Uint8Array(ev.data)); } catch (x) { return; } this.lastSeen = Date.now(); if (f.type === 1) return asm(f.head, f.data); if (f.head.k === 'rping') return; this.h.msg(f.head); };
+        dc.onopen = () => { this.dc = dc; this.send = m => { if (dc.readyState === 'open') { try { dc.send(frame(0, m)); return; } catch (e) {} } relaySend(m); }; this.mode = 'relay'; this.h.upgraded && this.h.upgraded('p2p'); };
+        dc.onclose = () => { if (this.dc === dc) { this.dc = null; this.send = relaySend; this.h.upgraded && this.h.upgraded('relay'); } };
+        await pc.setLocalDescription(await pc.createOffer()); await waitGather(pc, 2500);
+        relaySend({ k: 'rtc-offer', sdp: pc.localDescription.sdp });
+      } catch (e) { console.warn('rtc upgrade', e); }
     }
     lost() { if (this.stopped || !this.mode) return; this.teardown(); this.h.status('🟠 Связь потеряна, переподключаюсь…'); this.h.closed && this.h.closed(); setTimeout(() => this.tryConnect(), 1500); }
   }
@@ -3823,7 +3863,7 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
         catch (e) { row.querySelector('.dst').textContent = '❌'; row.querySelector('small').textContent = e.message || 'ошибка'; return [t, false, e.message]; }
       }));
       const ok = k => res.some(([t, o]) => t[1] === k && o);
-      const p2p = ok('p2p') && (ok('stun') || ok('turn')), relay = ok('relay');
+      const p2p = (ok('p2p') || ok('relay')) && (ok('stun') || ok('turn')), relay = ok('relay');
       ver.innerHTML = p2p || relay ? `<p class="ok">👍 Играть можно: ${p2p ? 'прямое соединение' : ''}${p2p && relay ? ' и ' : ''}${relay ? 'ретранслятор' : ''} работают.</p>` : `<p class="bad">⛔ Ни прямое соединение, ни ретрансляторы недоступны — нужен VPN. Отправьте отчёт ведущему.</p>`;
       m._report = 'Своя игра — проверка связи ' + new Date().toLocaleString('ru-RU') + ' (версия ' + G.VER + ')\n' + res.map(([t, o, v]) => (o ? '✅ ' : '❌ ') + t[0] + ' — ' + v).join('\n');
     };
@@ -5104,6 +5144,7 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
       open: mode => { client.setNet(mode); client.resendHello(); },
       msg: d => client.deliver(d),
       closed: () => client.setNet('', '🟠 переподключение…'),
+      upgraded: mode => client.setNet(mode),
     });
     client = new G.Client({ cid, code, send: m => net.send && net.send(m), onKick: () => net.stop() });
     client.resendHello = () => net.send(Object.assign({ k: 'hello', role, pwd: LS.get('si-pwd-' + code, '') }, pr));
