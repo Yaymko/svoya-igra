@@ -29,10 +29,11 @@
           <div id="hmsg" class="dim"></div>
         </section>
       </div>
-      <div class="btns landbtns"><button class="sec" id="b-stats">📊 Моя статистика и ачивки</button></div>
+      <div class="btns landbtns"><button class="sec" id="b-stats">📊 Моя статистика и ачивки</button><button class="sec" id="b-diag">🔧 Проверка связи</button></div>
       ${gamesHTML()}
       <footer class="dim small">Версия ${G.VER}. Работает в Chrome, Edge, Firefox, Safari. Ведущий держит вкладку открытой всю игру. <a href="https://github.com/Yaymko/svoya-igra" target="_blank" rel="noopener">Исходный код</a></footer></div>`;
     $('#b-stats').onclick = () => G.stats.open();
+    $('#b-diag').onclick = () => G.diag.open();
     $('#via').value = LS.get('si-via', 'auto');
     $('#via').onchange = e => LS.set('si-via', e.target.value);
     let mode = 'host';

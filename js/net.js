@@ -5,15 +5,20 @@
 //     Всё шифруется AES-GCM ключом из кода комнаты.
 (function () {
   const PREFIX = 'svoyaigra2-';
-  const BROKERS = G.URLP.get('relay') ? [G.URLP.get('relay')] : ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+  // ретрансляторы: несколько независимых, в том числе на стандартном порту 443 (его реже режут)
+  const BROKERS = G.URLP.get('relay') ? [G.URLP.get('relay')] : ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt'];
+  const ICE = [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'stun:global.stun.twilio.com:3478' },
+    { urls: 'stun:stun.sipnet.ru:3478' },
+    { urls: 'stun:stun.zadarma.com:3478' },
+    { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }];
+  G.NET_BROKERS = BROKERS; G.NET_ICE = ICE;
   const CHUNK = 96 * 1024;
 
   function peerCfg() {
-    const c = { debug: 1, config: { iceServers: [
-      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
-      { urls: 'stun:stun.cloudflare.com:3478' },
-      { urls: 'stun:global.stun.twilio.com:3478' },
-      { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }] } };
+    const c = { debug: 1, config: { iceServers: ICE } };
     if (G.URLP.get('peerhost')) { c.host = G.URLP.get('peerhost'); c.port = +G.URLP.get('peerport') || 9000; c.path = G.URLP.get('peerpath') || '/'; c.secure = G.URLP.get('peersecure') === '1'; }
     return c;
   }

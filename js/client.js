@@ -453,7 +453,7 @@
         <div class="cols">${G.COLORS.map(c => `<button class="colb ${c === (me.color || prof.color) ? 'on' : ''}" data-col="${c}" style="background:${c}"></button>`).join('')}</div>
         <div class="row keyrow"><span class="dim">Клавиша кнопки «Ответить»:</span><button class="sec" id="pkey">${esc(keyName(LS.get('si-buzzkey', 'Space')))}</button></div>
         <div class="row keyrow"><span class="dim">И ещё на мышке:</span><select id="pmouse">${[['right', '🖱 Правая кнопка'], ['middle', '🖱 Колёсико (нажатие)'], ['off', 'Не использовать']].map(([v, t]) => `<option value="${v}" ${LS.get('si-buzzmouse', 'right') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-        <div class="btns"><button class="ok" id="psave">Сохранить</button>${me.role === 'player' ? '<button class="sec" id="pspec">Стать зрителем</button>' : me.role === 'spectator' ? '<button class="sec" id="pplay">Стать игроком</button>' : ''}<button class="sec" id="pstats">📊 Моя статистика</button><button class="bad" id="pleave">Выйти из игры</button></div>
+        <div class="btns"><button class="ok" id="psave">Сохранить</button>${me.role === 'player' ? '<button class="sec" id="pspec">Стать зрителем</button>' : me.role === 'spectator' ? '<button class="sec" id="pplay">Стать игроком</button>' : ''}<button class="sec" id="pstats">📊 Моя статистика</button><button class="sec" id="pdiag">🔧 Проверка связи</button><button class="bad" id="pleave">Выйти из игры</button></div>
         <p class="dim">Связь: ${this.netMode === 'relay' ? 'через ретранслятор' : this.netMode === 'p2p' ? 'напрямую' : this.netMode === 'host' ? 'вы — сервер комнаты' : '—'}</p>`, (e) => {
         const a = e.target.closest('[data-av]'); if (a) { m.querySelectorAll('.avb').forEach(x => x.classList.toggle('on', x === a)); }
         const c = e.target.closest('[data-col]'); if (c) { m.querySelectorAll('.colb').forEach(x => x.classList.toggle('on', x === c)); }
@@ -464,6 +464,7 @@
       };
       m.querySelector('#pmouse').onchange = ev => { LS.set('si-buzzmouse', ev.target.value); this.lastActions = ''; this.drawActions(); };
       m.querySelector('#pstats').onclick = () => { m.remove(); G.stats.open(); };
+      m.querySelector('#pdiag').onclick = () => { m.remove(); G.diag.open(); };
       m.querySelector('#pkey').onclick = ev => {
         const btn = ev.currentTarget; btn.textContent = 'нажмите клавишу…';
         const h = e => { e.preventDefault(); e.stopPropagation(); if (e.code !== 'Escape') LS.set('si-buzzkey', e.code); btn.textContent = keyName(LS.get('si-buzzkey', 'Space')); document.removeEventListener('keydown', h, true); this.lastActions = ''; this.drawActions(); };

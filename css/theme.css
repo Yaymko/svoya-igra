@@ -206,3 +206,6 @@ html.tv .lobby .logo img{max-height:18vh}html.tv .tvqr{padding:12px 22px;gap:22p
 .tstand{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-bottom:6px}
 .tst{display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 22px;border-radius:20px;min-width:170px;background:color-mix(in srgb,var(--tc) 16%,transparent);border:1px solid color-mix(in srgb,var(--tc) 55%,transparent)}
 .tst.win{transform:scale(1.08);box-shadow:0 0 40px -6px var(--tc)}.tst b{font-size:20px}.tst .sc{font-size:30px;font-weight:800;color:var(--tc)}.tst small{color:var(--dim);max-width:220px;text-align:center}
+
+.diag{display:flex;flex-direction:column;gap:4px}.drow{display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:10px;background:var(--surf);font-size:14px}.drow small{white-space:nowrap}
+.dverdict p{margin:8px 0 0;font-weight:700}.dverdict .ok{color:#5ef0a6}.dverdict .bad{color:#ff8a8a}

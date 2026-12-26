@@ -397,6 +397,9 @@ html.tv .lobby .logo img{max-height:18vh}html.tv .tvqr{padding:12px 22px;gap:22p
 .tstand{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-bottom:6px}
 .tst{display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 22px;border-radius:20px;min-width:170px;background:color-mix(in srgb,var(--tc) 16%,transparent);border:1px solid color-mix(in srgb,var(--tc) 55%,transparent)}
 .tst.win{transform:scale(1.08);box-shadow:0 0 40px -6px var(--tc)}.tst b{font-size:20px}.tst .sc{font-size:30px;font-weight:800;color:var(--tc)}.tst small{color:var(--dim);max-width:220px;text-align:center}
+
+.diag{display:flex;flex-direction:column;gap:4px}.drow{display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:10px;background:var(--surf);font-size:14px}.drow small{white-space:nowrap}
+.dverdict p{margin:8px 0 0;font-weight:700}.dverdict .ok{color:#5ef0a6}.dverdict .bad{color:#ff8a8a}
 </style>
 </head>
 <body>
@@ -3026,15 +3029,20 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
 //     Всё шифруется AES-GCM ключом из кода комнаты.
 (function () {
   const PREFIX = 'svoyaigra2-';
-  const BROKERS = G.URLP.get('relay') ? [G.URLP.get('relay')] : ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+  // ретрансляторы: несколько независимых, в том числе на стандартном порту 443 (его реже режут)
+  const BROKERS = G.URLP.get('relay') ? [G.URLP.get('relay')] : ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt'];
+  const ICE = [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'stun:global.stun.twilio.com:3478' },
+    { urls: 'stun:stun.sipnet.ru:3478' },
+    { urls: 'stun:stun.zadarma.com:3478' },
+    { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }];
+  G.NET_BROKERS = BROKERS; G.NET_ICE = ICE;
   const CHUNK = 96 * 1024;
 
   function peerCfg() {
-    const c = { debug: 1, config: { iceServers: [
-      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
-      { urls: 'stun:stun.cloudflare.com:3478' },
-      { urls: 'stun:global.stun.twilio.com:3478' },
-      { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }] } };
+    const c = { debug: 1, config: { iceServers: ICE } };
     if (G.URLP.get('peerhost')) { c.host = G.URLP.get('peerhost'); c.port = +G.URLP.get('peerport') || 9000; c.path = G.URLP.get('peerpath') || '/'; c.secure = G.URLP.get('peersecure') === '1'; }
     return c;
   }
@@ -3763,6 +3771,67 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
   }
   function open() { G.modal(`<h3>📊 Моя статистика</h3>${html()}`).classList.add('statsm'); }
   G.stats = { track, html, open, load };
+})();
+</script>
+<script>'use strict';
+// Проверка связи: что доступно из сети игрока — сервер соединения PeerJS, ретрансляторы MQTT, STUN и TURN.
+// Помогает понять, что именно блокирует провайдер.
+(function () {
+  const T = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('нет ответа за ' + ms / 1000 + ' с')), ms))]);
+
+  async function peerjs() {
+    const t0 = performance.now();
+    const r = await T(fetch('https://0.peerjs.com/peerjs/id?ts=' + Date.now(), { cache: 'no-store' }), 8000);
+    if (!r.ok) throw new Error('HTTP ' + r.status); await r.text(); return Math.round(performance.now() - t0) + ' мс';
+  }
+  function broker(url) {
+    return new Promise((res, rej) => {
+      const t0 = performance.now(); let done = false;
+      const cl = mqtt.connect(url, { connectTimeout: 7000, reconnectPeriod: 0, clientId: 'diag-' + G.uid(8) });
+      const fin = (ok, msg) => { if (done) return; done = true; try { cl.end(true); } catch (e) {} ok ? res(msg) : rej(new Error(msg)); };
+      cl.on('connect', () => fin(true, Math.round(performance.now() - t0) + ' мс'));
+      cl.on('error', e => fin(false, e && e.message || 'ошибка'));
+      setTimeout(() => fin(false, 'нет ответа за 8 с'), 8000);
+    });
+  }
+  function ice(server, want) {
+    return new Promise((res, rej) => {
+      let pc; try { pc = new RTCPeerConnection({ iceServers: [server], iceTransportPolicy: want === 'relay' ? 'relay' : 'all' }); } catch (e) { return rej(e); }
+      const t0 = performance.now(); let done = false;
+      const fin = (ok, msg) => { if (done) return; done = true; try { pc.close(); } catch (e) {} ok ? res(msg) : rej(new Error(msg)); };
+      pc.onicecandidate = e => { if (e.candidate && e.candidate.candidate.includes(' typ ' + want)) fin(true, Math.round(performance.now() - t0) + ' мс'); if (!e.candidate) fin(false, 'не ответил'); };
+      pc.createDataChannel('x'); pc.createOffer().then(o => pc.setLocalDescription(o)).catch(e => fin(false, e.message));
+      setTimeout(() => fin(false, 'нет ответа за 7 с'), 7000);
+    });
+  }
+  const TESTS = () => [
+    ['Сайт открылся', 'сайт', async () => location.host || 'файл с компьютера'],
+    ['Сервер соединения PeerJS', 'p2p', peerjs],
+    ...G.NET_BROKERS.map(u => ['Ретранслятор ' + u.replace(/^wss:\/\//, '').replace(/\/mqtt$/, ''), 'relay', () => broker(u)]),
+    ...G.NET_ICE.filter(s => String(s.urls).startsWith('stun')).flatMap(s => [].concat(s.urls).slice(0, 1).map(u => ['STUN ' + u.replace(/^stun:/, ''), 'stun', () => ice({ urls: u }, 'srflx')])),
+    ...G.NET_ICE.filter(s => String(s.urls).includes('turn:')).map(s => ['TURN ' + [].concat(s.urls)[0].replace(/^turn:/, ''), 'turn', () => ice(s, 'relay')]),
+  ];
+
+  async function open() {
+    const m = G.modal(`<h3>🔧 Проверка связи</h3><p class="dim small">Проверяем, до чего достаёт ваш интернет. Займёт до 15 секунд.</p><div class="diag"></div><div class="dverdict"></div><div class="btns"><button class="sec" id="dcopy">📋 Скопировать отчёт</button><button class="sec" id="dagain">↻ Ещё раз</button></div>`);
+    const box = m.querySelector('.diag'), ver = m.querySelector('.dverdict');
+    const run = async () => {
+      const tests = TESTS(); box.innerHTML = tests.map((t, i) => `<div class="drow" data-i="${i}"><span class="dst">⏳</span><span class="grow">${esc(t[0])}</span><small class="dim"></small></div>`).join(''); ver.innerHTML = '';
+      const res = await Promise.all(tests.map(async (t, i) => {
+        const row = box.querySelector(`[data-i="${i}"]`);
+        try { const v = await t[2](); row.querySelector('.dst').textContent = '✅'; row.querySelector('small').textContent = v; return [t, true, v]; }
+        catch (e) { row.querySelector('.dst').textContent = '❌'; row.querySelector('small').textContent = e.message || 'ошибка'; return [t, false, e.message]; }
+      }));
+      const ok = k => res.some(([t, o]) => t[1] === k && o);
+      const p2p = ok('p2p') && (ok('stun') || ok('turn')), relay = ok('relay');
+      ver.innerHTML = p2p || relay ? `<p class="ok">👍 Играть можно: ${p2p ? 'прямое соединение' : ''}${p2p && relay ? ' и ' : ''}${relay ? 'ретранслятор' : ''} работают.</p>` : `<p class="bad">⛔ Ни прямое соединение, ни ретрансляторы недоступны — нужен VPN. Отправьте отчёт ведущему.</p>`;
+      m._report = 'Своя игра — проверка связи ' + new Date().toLocaleString('ru-RU') + ' (версия ' + G.VER + ')\n' + res.map(([t, o, v]) => (o ? '✅ ' : '❌ ') + t[0] + ' — ' + v).join('\n');
+    };
+    m.querySelector('#dagain').onclick = run;
+    m.querySelector('#dcopy').onclick = async ev => { try { await navigator.clipboard.writeText(m._report || ''); ev.target.textContent = '✔ Скопировано'; } catch (e) { prompt('Отчёт:', m._report || ''); } };
+    run();
+  }
+  G.diag = { open };
 })();
 </script>
 <script>'use strict';
@@ -4894,7 +4963,7 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
         <div class="cols">${G.COLORS.map(c => `<button class="colb ${c === (me.color || prof.color) ? 'on' : ''}" data-col="${c}" style="background:${c}"></button>`).join('')}</div>
         <div class="row keyrow"><span class="dim">Клавиша кнопки «Ответить»:</span><button class="sec" id="pkey">${esc(keyName(LS.get('si-buzzkey', 'Space')))}</button></div>
         <div class="row keyrow"><span class="dim">И ещё на мышке:</span><select id="pmouse">${[['right', '🖱 Правая кнопка'], ['middle', '🖱 Колёсико (нажатие)'], ['off', 'Не использовать']].map(([v, t]) => `<option value="${v}" ${LS.get('si-buzzmouse', 'right') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-        <div class="btns"><button class="ok" id="psave">Сохранить</button>${me.role === 'player' ? '<button class="sec" id="pspec">Стать зрителем</button>' : me.role === 'spectator' ? '<button class="sec" id="pplay">Стать игроком</button>' : ''}<button class="sec" id="pstats">📊 Моя статистика</button><button class="bad" id="pleave">Выйти из игры</button></div>
+        <div class="btns"><button class="ok" id="psave">Сохранить</button>${me.role === 'player' ? '<button class="sec" id="pspec">Стать зрителем</button>' : me.role === 'spectator' ? '<button class="sec" id="pplay">Стать игроком</button>' : ''}<button class="sec" id="pstats">📊 Моя статистика</button><button class="sec" id="pdiag">🔧 Проверка связи</button><button class="bad" id="pleave">Выйти из игры</button></div>
         <p class="dim">Связь: ${this.netMode === 'relay' ? 'через ретранслятор' : this.netMode === 'p2p' ? 'напрямую' : this.netMode === 'host' ? 'вы — сервер комнаты' : '—'}</p>`, (e) => {
         const a = e.target.closest('[data-av]'); if (a) { m.querySelectorAll('.avb').forEach(x => x.classList.toggle('on', x === a)); }
         const c = e.target.closest('[data-col]'); if (c) { m.querySelectorAll('.colb').forEach(x => x.classList.toggle('on', x === c)); }
@@ -4905,6 +4974,7 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
       };
       m.querySelector('#pmouse').onchange = ev => { LS.set('si-buzzmouse', ev.target.value); this.lastActions = ''; this.drawActions(); };
       m.querySelector('#pstats').onclick = () => { m.remove(); G.stats.open(); };
+      m.querySelector('#pdiag').onclick = () => { m.remove(); G.diag.open(); };
       m.querySelector('#pkey').onclick = ev => {
         const btn = ev.currentTarget; btn.textContent = 'нажмите клавишу…';
         const h = e => { e.preventDefault(); e.stopPropagation(); if (e.code !== 'Escape') LS.set('si-buzzkey', e.code); btn.textContent = keyName(LS.get('si-buzzkey', 'Space')); document.removeEventListener('keydown', h, true); this.lastActions = ''; this.drawActions(); };
@@ -4950,10 +5020,11 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
           <div id="hmsg" class="dim"></div>
         </section>
       </div>
-      <div class="btns landbtns"><button class="sec" id="b-stats">📊 Моя статистика и ачивки</button></div>
+      <div class="btns landbtns"><button class="sec" id="b-stats">📊 Моя статистика и ачивки</button><button class="sec" id="b-diag">🔧 Проверка связи</button></div>
       ${gamesHTML()}
       <footer class="dim small">Версия ${G.VER}. Работает в Chrome, Edge, Firefox, Safari. Ведущий держит вкладку открытой всю игру. <a href="https://github.com/Yaymko/svoya-igra" target="_blank" rel="noopener">Исходный код</a></footer></div>`;
     $('#b-stats').onclick = () => G.stats.open();
+    $('#b-diag').onclick = () => G.diag.open();
     $('#via').value = LS.get('si-via', 'auto');
     $('#via').onchange = e => LS.set('si-via', e.target.value);
     let mode = 'host';
