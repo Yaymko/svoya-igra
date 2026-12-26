@@ -113,6 +113,7 @@
       open: mode => { client.setNet(mode); client.resendHello(); },
       msg: d => client.deliver(d),
       closed: () => client.setNet('', '🟠 переподключение…'),
+      upgraded: mode => client.setNet(mode),
     });
     client = new G.Client({ cid, code, send: m => net.send && net.send(m), onKick: () => net.stop() });
     client.resendHello = () => net.send(Object.assign({ k: 'hello', role, pwd: LS.get('si-pwd-' + code, '') }, pr));

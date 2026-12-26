@@ -165,7 +165,7 @@
       };
       this.drawNet();
     }
-    drawNet() { const n = $('#net'); if (n) n.innerHTML = `${this.net.p2p ? '🟢' : '🟠'} прямая · ${this.net.relay ? '🟢' : '🟠'} ретранслятор${this.net.relay > 1 ? ' ×' + this.net.relay : ''}`; }
+    drawNet() { const n = $('#net'); if (n) n.innerHTML = `${this.net.relay ? '🟢' : '🟠'} ретранслятор${this.net.relay > 1 ? ' ×' + this.net.relay : ''} · ${this.net.p2p ? '🟢' : '⚪'} PeerJS`; n && (n.title = 'Командам хватает ретранслятора: прямой канал поднимается через него и без PeerJS'); }
     drawSoon() { clearTimeout(this.dT); this.dT = setTimeout(() => this.draw(), 250); }
     draw() {
       const S = this.S, vr = this.vr;
@@ -339,6 +339,7 @@
         status: s => { const p = $('#pstat'); if (p) p.textContent = s; const n = $('#net'); if (n) n.textContent = s; },
         open: via => { $('#net').textContent = via === 'p2p' ? '🟢 на связи' : '🟢 на связи (ретранслятор)'; this.net.send({ k: 'join', name: this.name }); this.flush(); },
         closed: () => { $('#net').textContent = '🟠 переподключаюсь…'; },
+        upgraded: via => { $('#net').textContent = via === 'p2p' ? '🟢 на связи (напрямую)' : '🟢 на связи (ретранслятор)'; },
         msg: m => this.msg(m),
       });
       this.net.start();

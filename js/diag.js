@@ -48,7 +48,7 @@
         catch (e) { row.querySelector('.dst').textContent = '❌'; row.querySelector('small').textContent = e.message || 'ошибка'; return [t, false, e.message]; }
       }));
       const ok = k => res.some(([t, o]) => t[1] === k && o);
-      const p2p = ok('p2p') && (ok('stun') || ok('turn')), relay = ok('relay');
+      const p2p = (ok('p2p') || ok('relay')) && (ok('stun') || ok('turn')), relay = ok('relay');
       ver.innerHTML = p2p || relay ? `<p class="ok">👍 Играть можно: ${p2p ? 'прямое соединение' : ''}${p2p && relay ? ' и ' : ''}${relay ? 'ретранслятор' : ''} работают.</p>` : `<p class="bad">⛔ Ни прямое соединение, ни ретрансляторы недоступны — нужен VPN. Отправьте отчёт ведущему.</p>`;
       m._report = 'Своя игра — проверка связи ' + new Date().toLocaleString('ru-RU') + ' (версия ' + G.VER + ')\n' + res.map(([t, o, v]) => (o ? '✅ ' : '❌ ') + t[0] + ' — ' + v).join('\n');
     };

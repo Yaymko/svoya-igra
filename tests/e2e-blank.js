@@ -1,7 +1,8 @@
 // Браузерный прогон бланка ответов: ведущий + 2 команды (одна напрямую, вторая через ретранслятор) + второе устройство команды.
 // Нужны: npm run peer, npm run broker и раздача папки на http://127.0.0.1:8080 (python3 -m http.server 8080).
 const { chromium } = require('playwright-core');
-const Q = '?peerhost=127.0.0.1&peerport=9000&relay=ws://127.0.0.1:8888';
+// NOPEER=1 — сервер PeerJS недоступен (как в РФ): связь только через ретранслятор и прямой канал по его сигналам
+const Q = '?peerhost=127.0.0.1&peerport=' + (process.env.NOPEER ? 9 : 9000) + '&relay=ws://127.0.0.1:8888';
 const BASE = 'http://127.0.0.1:8080/blank.html';
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) process.exitCode = 1; };
 (async () => {
@@ -15,16 +16,18 @@ const ok = (c, m) => { console.log((c ? 'OK  ' : 'FAIL') + ' ' + m); if (!c) pro
   await host.click('#hgo');
   await host.waitForSelector('#hctl');
   const code = await host.evaluate(() => KB.S.code); console.log('code', code);
-  await host.waitForFunction(() => KB.net.p2p && KB.net.relay > 0, null, { timeout: 15000 }).catch(() => console.log('host net not both'));
+  await host.waitForFunction(np => (KB.net.p2p || np) && KB.net.relay > 0, !!process.env.NOPEER, { timeout: 15000 }).catch(() => console.log('host net not both'));
   await host.screenshot({ path: 'out/b_host_empty.png' });
   const teams = [['Совы', ''], ['Еноты', '&via=relay'], ['Совы', '&via=relay']];
-  const P = [];
+  const P = []; const t0 = Date.now();
   for (const [n, via] of teams) {
     const p = await mk(n, 420, 860); await p.goto(BASE + Q + via + '#' + code);
     await p.fill('#tn', n); await p.click('#tgo'); P.push(p);
   }
   await host.waitForFunction(() => Object.values(KB.S.teams).reduce((s, t) => s + t.devs.length, 0) === 3, null, { timeout: 30000 });
+  console.log('все команды на связи за', ((Date.now() - t0) / 1000).toFixed(1), 'с');
   ok(await host.evaluate(() => Object.values(KB.S.teams).find(t => t.name === 'Совы').devs.length === 2), 'у Сов два устройства');
+  if (process.env.NOPEER) { await host.waitForTimeout(3000); for (const p of P) console.log('связь команды:', await p.textContent('#net')); }
   await host.click('[data-tm="60"]'); // таймер открывает приём
   await P[0].waitForSelector('#a-0-0:not([readonly])', { timeout: 10000 });
   ok(await P[0].isVisible('#ptimer'), 'у игрока виден таймер');
