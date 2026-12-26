@@ -401,6 +401,69 @@ html.tv .lobby .logo img{max-height:18vh}html.tv .tvqr{padding:12px 22px;gap:22p
 .diag{display:flex;flex-direction:column;gap:4px}.drow{display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:10px;background:var(--surf);font-size:14px}.drow small{white-space:nowrap}
 .dverdict p{margin:8px 0 0;font-weight:700}.dverdict .ok{color:#5ef0a6}.dverdict .bad{color:#ff8a8a}
 </style>
+<style>/* ===== Бланк ответов (квиз в формате «Квиз, плиз») ===== */
+.kb .hero p{max-width:760px}
+.kb-saved{background:var(--surf2);border-radius:12px;padding:12px 14px}
+.kb-rt{border-collapse:collapse;width:100%}.kb-rt th{font-size:13px;color:var(--dim);font-weight:600;text-align:left;padding:2px 4px}
+.kb-rt td{padding:3px 4px}.kb-rt input{width:100%;min-height:36px;padding:5px 9px}.kb-rt input[type=number]{width:84px}
+.kb-rt .x{background:none;box-shadow:none;color:var(--dim)}
+.kb-back{color:var(--gold);align-self:center;margin-left:8px}
+.kb-app{max-width:1200px;margin:0 auto;padding:10px 14px 60px;display:flex;flex-direction:column;gap:12px}
+.kb-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:6px 0}
+.kb-title{font-weight:700;font-size:18px;flex:1;min-width:140px}
+.kb-code{background:var(--surf2);border-radius:12px;padding:6px 12px;cursor:pointer;font-size:15px}.kb-code b{letter-spacing:3px;font-size:18px;color:var(--gold)}
+.kb-big{letter-spacing:5px;font-size:28px;color:var(--gold)}
+.kb-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.kb-tabs button{background:var(--surf);min-height:36px;padding:6px 12px;font-size:14px}
+.kb-tabs button.on{background:var(--acc);color:#fff}.kb-tabs button.cur:not(.on){box-shadow:0 0 0 2px #8d7bff inset}
+.kb-tabs small{opacity:.85}
+.kb-ctl{background:var(--panel);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--sh)}
+.kb-state{display:inline-block;margin:0 8px;padding:2px 10px;border-radius:99px;background:var(--surf2);font-size:13px}.kb-state.on{background:var(--ok);color:#fff}
+.kb-timer{display:inline-flex;gap:4px;align-items:center}.kb-timer b{font-size:22px;min-width:54px;display:inline-block}
+.kb-chk{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--dim)}.kb-chk input{min-height:0}
+.kb-views{max-width:640px}
+.kb-empty{text-align:center;padding:50px 10px}.kb-empty h2{margin:0 0 10px}
+.kb-qhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0}
+.kb-q{background:var(--panel);border-radius:var(--r);padding:10px 12px;margin:10px 0;display:flex;flex-direction:column;gap:6px;scroll-margin-top:10px}
+.kb-qn{display:flex;gap:10px;align-items:center}.kb-qn b{font-size:22px;min-width:30px;text-align:center}.kb-qn input{flex:1;min-height:36px;padding:5px 10px}
+.kb-done{color:var(--ok);font-weight:800}
+.kb-ans{display:grid;grid-template-columns:minmax(120px,1.3fr) 2fr auto;gap:10px;align-items:center;padding:6px 8px;border-radius:12px;background:var(--surf)}
+.kb-ans.m1{background:rgba(31,191,117,.18)}.kb-ans.mh{background:rgba(255,198,92,.16)}.kb-ans.m0{background:rgba(242,84,91,.14);opacity:.75}
+.kb-ans.hint{box-shadow:0 0 0 2px rgba(31,191,117,.7) inset}
+.kb-at{font-weight:700;font-size:17px;word-break:break-word}.kb-hint{font-size:12px;font-weight:600;color:var(--ok);margin-left:6px}
+.kb-at-teams{display:flex;gap:4px;flex-wrap:wrap}.kb-tm{background:var(--surf2);border-radius:99px;padding:2px 10px;font-size:13px}
+.kb-mk{display:flex;gap:4px}.kb-mk button{width:42px;font-size:18px;padding:0}
+.kb-noans{padding:2px 8px}
+@media (max-width:700px){.kb-ans{grid-template-columns:1fr auto}.kb-at-teams{grid-column:1/-1;grid-row:2}}
+.kb-tablewrap{overflow-x:auto}
+.kb-table{border-collapse:collapse;width:100%;background:var(--panel);border-radius:var(--r);overflow:hidden}
+.kb-table th,.kb-table td{padding:8px 10px;text-align:center;border-bottom:1px solid var(--line)}.kb-table th{color:var(--dim);font-size:13px}
+.kb-table .kb-tn{text-align:left;font-weight:700}.kb-table .kb-total{font-weight:800;font-size:18px;color:var(--gold)}
+.kb-table tr.me td{background:rgba(124,92,255,.22)}
+.kb-bonus{width:70px;min-height:32px;padding:3px 6px;text-align:center}
+.kb-teams{display:flex;flex-direction:column;gap:6px}
+.kb-team{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);border-radius:12px;padding:8px 12px}
+.kb-dot{width:10px;height:10px;border-radius:50%;background:#666}.kb-dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.kb-invite{margin-top:16px;background:var(--panel);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:6px}
+.kb-invite h3{margin:0}
+/* игрок */
+.kb-player{max-width:760px}
+.kb-gtitle{font-size:22px;font-weight:800}
+.kb-pstat{background:var(--surf2);border-radius:12px;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.kb-pstat.on{background:rgba(31,191,117,.16)}
+.kb-ptimer{margin-left:auto;font-size:15px}.kb-ptimer b{font-size:24px}.kb-pstat.low .kb-ptimer b,.kb-ptimer.low b{color:var(--bad)}
+.kb-blank{display:flex;flex-direction:column;gap:8px}
+.kb-row{display:flex;gap:10px;align-items:center;background:var(--panel);border-radius:14px;padding:8px 10px}
+.kb-row .kb-n{font-size:22px;font-weight:800;min-width:32px;text-align:center;color:var(--dim)}
+.kb-row input{flex:1;font-size:18px;min-height:46px}.kb-row input[readonly]{opacity:.85;border-style:dashed}
+.kb-row .kb-mark{min-width:28px;font-size:22px;font-weight:800;text-align:center}
+.kb-row.m1{box-shadow:0 0 0 2px var(--ok) inset}.kb-row.m1 .kb-mark{color:var(--ok)}
+.kb-row.mh{box-shadow:0 0 0 2px var(--gold) inset}.kb-row.mh .kb-mark{color:var(--gold)}
+.kb-row.m0{box-shadow:0 0 0 2px var(--bad) inset}.kb-row.m0 .kb-mark{color:var(--bad)}
+.kb-h3{margin:18px 0 4px}
+.kb-net{white-space:nowrap}
+.btnlink{display:inline-flex;align-items:center;min-height:40px;padding:9px 15px;border-radius:12px;background:var(--surf2);color:var(--ink);text-decoration:none;font-weight:600}
+</style>
 </head>
 <body>
 <div class="landing"><div class="hero"><div class="brand big">Своя<b>игра</b></div><p>Загрузка…</p></div></div>
@@ -5020,7 +5083,7 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
           <div id="hmsg" class="dim"></div>
         </section>
       </div>
-      <div class="btns landbtns"><button class="sec" id="b-stats">📊 Моя статистика и ачивки</button><button class="sec" id="b-diag">🔧 Проверка связи</button></div>
+      <div class="btns landbtns"><button class="sec" id="b-stats">📊 Моя статистика и ачивки</button><button class="sec" id="b-diag">🔧 Проверка связи</button><a class="sec btnlink" href="blank.html">📝 Бланк ответов для квиза</a></div>
       ${gamesHTML()}
       <footer class="dim small">Версия ${G.VER}. Работает в Chrome, Edge, Firefox, Safari. Ведущий держит вкладку открытой всю игру. <a href="https://github.com/Yaymko/svoya-igra" target="_blank" rel="noopener">Исходный код</a></footer></div>`;
     $('#b-stats').onclick = () => G.stats.open();
