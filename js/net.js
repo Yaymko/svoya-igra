@@ -15,6 +15,9 @@
     { urls: 'stun:stun.zadarma.com:3478' },
     { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }];
   G.NET_BROKERS = BROKERS; G.NET_ICE = ICE;
+  // журнал связи — показывается в «Проверке связи», чтобы понять, на каком шаге не вышло
+  const nlog = (...a) => { try { const L = G.LS.get('si-netlog', []); L.push(new Date().toLocaleTimeString('ru-RU') + ' ' + a.join(' ')); G.LS.set('si-netlog', L.slice(-60)); } catch (e) {} };
+  G.nlog = nlog;
   const CHUNK = 96 * 1024;
 
   function peerCfg() {
@@ -82,7 +85,7 @@
     startP2P(tries) {
       if (this.peer) try { this.peer.destroy(); } catch (e) {}
       const peer = this.peer = new Peer(PREFIX + this.code, peerCfg());
-      peer.on('open', () => { this.p2pOk = true; this.status(); });
+      peer.on('open', () => { this.p2pOk = true; this.status(); nlog('ведущий: PeerJS готов'); });
       peer.on('error', err => {
         this.p2pOk = false; this.status();
         if (err.type === 'unavailable-id' && tries < 20) setTimeout(() => this.startP2P(tries + 1), 5000);
@@ -121,14 +124,14 @@
       this.crypto = await roomCrypto(this.code);
       BROKERS.forEach(async url => {
         try {
-          const cl = await connectBroker(url);
+          const cl = await connectBroker(url); nlog('ведущий: ретранслятор подключён', url);
           this.brokers.push(cl); this.relayOk++; this.status();
           cl.subscribe(this.crypto.topic + '/h', { qos: 0 });
           cl.on('message', async (topic, payload) => { try { this.onRelay(cl, unframe(await this.crypto.dec(payload))); } catch (e) {} });
           cl.on('offline', () => { this.relayOk = Math.max(0, this.relayOk - 1); this.status(); });
           cl.on('connect', () => { if (!cl._first) { cl._first = true; return; } this.relayOk++; this.status(); cl.subscribe(this.crypto.topic + '/h'); });
           cl._first = true;
-        } catch (e) { console.warn('relay', url, e.message); }
+        } catch (e) { nlog('ведущий: ретранслятор не отвечает', url, e && e.message); console.warn('relay', url, e.message); }
       });
     }
     async pub(cl, cid, type, head, data) {
@@ -139,7 +142,7 @@
       const cid = f.head.from; if (!cid) return;
       let link = this.links.get(cid);
       if (f.head.k === 'rhello' || !link || link.kind !== 'relay') {
-        if (f.head.k !== 'rhello') return;
+        if (f.head.k !== 'rhello') return; nlog('ведущий: вход игрока через ретранслятор', cid.slice(0, 6));
         if (link) link.close(true);
         const self = this;
         link = {
@@ -211,9 +214,9 @@
     tryP2P() {
       return new Promise(res => {
         let done = false; const fin = ok => { if (done) return; done = true; clearTimeout(to); if (!ok) { try { peer.destroy(); } catch (e) {} } res(ok); };
-        const peer = new Peer(PREFIX + 'c-' + G.uid(10), peerCfg());
-        const to = setTimeout(() => fin(false), 9000);
-        peer.on('error', err => { if (err.type === 'peer-unavailable') this.h.status('Комната не найдена напрямую…'); if (['network', 'server-error', 'socket-error'].includes(err.type)) G.LS.set('si-nopeer', Date.now()); fin(false); });
+        nlog('игрок: PeerJS, комната', this.code); const peer = new Peer(PREFIX + 'c-' + G.uid(10), peerCfg());
+        const to = setTimeout(() => { nlog('PeerJS: таймаут'); fin(false); }, 9000);
+        peer.on('error', err => { nlog('PeerJS ошибка:', err.type); if (err.type === 'peer-unavailable') this.h.status('Комната не найдена напрямую…'); if (['network', 'server-error', 'socket-error'].includes(err.type)) G.LS.set('si-nopeer', Date.now()); fin(false); });
         peer.on('open', () => {
           const ctl = peer.connect(PREFIX + this.code, { reliable: true, label: 'ctl', metadata: { cid: this.cid } });
           ctl.on('open', () => {
@@ -234,21 +237,21 @@
       this.crypto = this.crypto || await roomCrypto(this.code);
       for (const url of BROKERS) {
         if (this.stopped) return false;
-        let cl; try { cl = await connectBroker(url); } catch (e) { continue; }
+        let cl; try { cl = await connectBroker(url); nlog('ретранслятор подключён:', url); } catch (e) { nlog('ретранслятор не отвечает:', url, e && e.message); continue; }
         const ok = await new Promise(res => {
           const asm = this.asm = this.asm || makeAssembler(m => this.h.msg(m));
           let welcomed = false;
           cl.subscribe(this.crypto.topic + '/c/' + this.cid, { qos: 0 }, () => {
             this.cl = cl; this.lastSeen = Date.now();
             this.send = async m => { try { const p = await this.crypto.enc(frame(0, Object.assign({ from: this.cid }, m))); cl.publish(this.crypto.topic + '/h', p, { qos: 0 }); } catch (e) {} };
-            this.send({ k: 'rhello' });
-            setTimeout(() => { if (!welcomed) { try { cl.end(true); } catch (e) {} this.cl = null; res(false); } }, 6000);
+            this.send({ k: 'rhello' }); nlog('отправлен вход в комнату через', url);
+            setTimeout(() => { if (!welcomed) { nlog('ведущий не ответил через', url, '(6 с)'); try { cl.end(true); } catch (e) {} this.cl = null; res(false); } }, 6000);
           });
           cl.on('message', async (t, payload) => {
             let f; try { f = unframe(await this.crypto.dec(payload)); } catch (e) { return; }
             this.lastSeen = Date.now();
             if (f.type === 1) return asm(f.head, f.data);
-            if (f.head.k === 'rwelcome') { if (!welcomed) { welcomed = true; res(true); } return; }
+            if (f.head.k === 'rwelcome') { if (!welcomed) { welcomed = true; nlog('ведущий ответил через', url, '— вошли'); res(true); } return; }
             if (f.head.k === 'rping') return;
             if (f.head.k === 'rtc-answer') { if (this.rtcPc) this.rtcPc.setRemoteDescription({ type: 'answer', sdp: f.head.sdp }).catch(() => {}); return; }
             this.h.msg(f.head);
@@ -271,13 +274,14 @@
         const dc = pc.createDataChannel('d', { ordered: true }); dc.binaryType = 'arraybuffer';
         const asm = this.asm || (this.asm = makeAssembler(m => this.h.msg(m)));
         dc.onmessage = ev => { let f; try { f = unframe(new Uint8Array(ev.data)); } catch (x) { return; } this.lastSeen = Date.now(); if (f.type === 1) return asm(f.head, f.data); if (f.head.k === 'rping') return; this.h.msg(f.head); };
-        dc.onopen = () => { this.dc = dc; this.send = m => { if (dc.readyState === 'open') { try { dc.send(frame(0, m)); return; } catch (e) {} } relaySend(m); }; this.mode = 'relay'; this.h.upgraded && this.h.upgraded('p2p'); };
+        dc.onopen = () => { nlog('прямой канал открыт'); this.dc = dc; this.send = m => { if (dc.readyState === 'open') { try { dc.send(frame(0, m)); return; } catch (e) {} } relaySend(m); }; this.mode = 'relay'; this.h.upgraded && this.h.upgraded('p2p'); };
         dc.onclose = () => { if (this.dc === dc) { this.dc = null; this.send = relaySend; this.h.upgraded && this.h.upgraded('relay'); } };
         await pc.setLocalDescription(await pc.createOffer()); await waitGather(pc, 2500);
-        relaySend({ k: 'rtc-offer', sdp: pc.localDescription.sdp });
+        relaySend({ k: 'rtc-offer', sdp: pc.localDescription.sdp }); nlog('прямой канал: предложение отправлено');
+        pc.addEventListener('connectionstatechange', () => nlog('прямой канал:', pc.connectionState));
       } catch (e) { console.warn('rtc upgrade', e); }
     }
-    lost() { if (this.stopped || !this.mode) return; this.teardown(); this.h.status('🟠 Связь потеряна, переподключаюсь…'); this.h.closed && this.h.closed(); setTimeout(() => this.tryConnect(), 1500); }
+    lost() { if (this.stopped || !this.mode) return; nlog('связь потеряна (' + this.mode + ')'); this.teardown(); this.h.status('🟠 Связь потеряна, переподключаюсь…'); this.h.closed && this.h.closed(); setTimeout(() => this.tryConnect(), 1500); }
   }
   Object.assign(G, { HostNet, ClientNet, roomCrypto });
 })();

@@ -400,6 +400,7 @@ html.tv .lobby .logo img{max-height:18vh}html.tv .tvqr{padding:12px 22px;gap:22p
 
 .diag{display:flex;flex-direction:column;gap:4px}.drow{display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:10px;background:var(--surf);font-size:14px}.drow small{white-space:nowrap}
 .dverdict p{margin:8px 0 0;font-weight:700}.dverdict .ok{color:#5ef0a6}.dverdict .bad{color:#ff8a8a}
+.nlog{white-space:pre-wrap;font-size:12px;max-height:200px;overflow:auto;background:rgba(0,0,0,.3);padding:8px;border-radius:10px}
 </style>
 </head>
 <body>
@@ -3039,6 +3040,9 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
     { urls: 'stun:stun.zadarma.com:3478' },
     { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }];
   G.NET_BROKERS = BROKERS; G.NET_ICE = ICE;
+  // журнал связи — показывается в «Проверке связи», чтобы понять, на каком шаге не вышло
+  const nlog = (...a) => { try { const L = G.LS.get('si-netlog', []); L.push(new Date().toLocaleTimeString('ru-RU') + ' ' + a.join(' ')); G.LS.set('si-netlog', L.slice(-60)); } catch (e) {} };
+  G.nlog = nlog;
   const CHUNK = 96 * 1024;
 
   function peerCfg() {
@@ -3106,7 +3110,7 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
     startP2P(tries) {
       if (this.peer) try { this.peer.destroy(); } catch (e) {}
       const peer = this.peer = new Peer(PREFIX + this.code, peerCfg());
-      peer.on('open', () => { this.p2pOk = true; this.status(); });
+      peer.on('open', () => { this.p2pOk = true; this.status(); nlog('ведущий: PeerJS готов'); });
       peer.on('error', err => {
         this.p2pOk = false; this.status();
         if (err.type === 'unavailable-id' && tries < 20) setTimeout(() => this.startP2P(tries + 1), 5000);
@@ -3145,14 +3149,14 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
       this.crypto = await roomCrypto(this.code);
       BROKERS.forEach(async url => {
         try {
-          const cl = await connectBroker(url);
+          const cl = await connectBroker(url); nlog('ведущий: ретранслятор подключён', url);
           this.brokers.push(cl); this.relayOk++; this.status();
           cl.subscribe(this.crypto.topic + '/h', { qos: 0 });
           cl.on('message', async (topic, payload) => { try { this.onRelay(cl, unframe(await this.crypto.dec(payload))); } catch (e) {} });
           cl.on('offline', () => { this.relayOk = Math.max(0, this.relayOk - 1); this.status(); });
           cl.on('connect', () => { if (!cl._first) { cl._first = true; return; } this.relayOk++; this.status(); cl.subscribe(this.crypto.topic + '/h'); });
           cl._first = true;
-        } catch (e) { console.warn('relay', url, e.message); }
+        } catch (e) { nlog('ведущий: ретранслятор не отвечает', url, e && e.message); console.warn('relay', url, e.message); }
       });
     }
     async pub(cl, cid, type, head, data) {
@@ -3163,7 +3167,7 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
       const cid = f.head.from; if (!cid) return;
       let link = this.links.get(cid);
       if (f.head.k === 'rhello' || !link || link.kind !== 'relay') {
-        if (f.head.k !== 'rhello') return;
+        if (f.head.k !== 'rhello') return; nlog('ведущий: вход игрока через ретранслятор', cid.slice(0, 6));
         if (link) link.close(true);
         const self = this;
         link = {
@@ -3235,9 +3239,9 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
     tryP2P() {
       return new Promise(res => {
         let done = false; const fin = ok => { if (done) return; done = true; clearTimeout(to); if (!ok) { try { peer.destroy(); } catch (e) {} } res(ok); };
-        const peer = new Peer(PREFIX + 'c-' + G.uid(10), peerCfg());
-        const to = setTimeout(() => fin(false), 9000);
-        peer.on('error', err => { if (err.type === 'peer-unavailable') this.h.status('Комната не найдена напрямую…'); if (['network', 'server-error', 'socket-error'].includes(err.type)) G.LS.set('si-nopeer', Date.now()); fin(false); });
+        nlog('игрок: PeerJS, комната', this.code); const peer = new Peer(PREFIX + 'c-' + G.uid(10), peerCfg());
+        const to = setTimeout(() => { nlog('PeerJS: таймаут'); fin(false); }, 9000);
+        peer.on('error', err => { nlog('PeerJS ошибка:', err.type); if (err.type === 'peer-unavailable') this.h.status('Комната не найдена напрямую…'); if (['network', 'server-error', 'socket-error'].includes(err.type)) G.LS.set('si-nopeer', Date.now()); fin(false); });
         peer.on('open', () => {
           const ctl = peer.connect(PREFIX + this.code, { reliable: true, label: 'ctl', metadata: { cid: this.cid } });
           ctl.on('open', () => {
@@ -3258,21 +3262,21 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
       this.crypto = this.crypto || await roomCrypto(this.code);
       for (const url of BROKERS) {
         if (this.stopped) return false;
-        let cl; try { cl = await connectBroker(url); } catch (e) { continue; }
+        let cl; try { cl = await connectBroker(url); nlog('ретранслятор подключён:', url); } catch (e) { nlog('ретранслятор не отвечает:', url, e && e.message); continue; }
         const ok = await new Promise(res => {
           const asm = this.asm = this.asm || makeAssembler(m => this.h.msg(m));
           let welcomed = false;
           cl.subscribe(this.crypto.topic + '/c/' + this.cid, { qos: 0 }, () => {
             this.cl = cl; this.lastSeen = Date.now();
             this.send = async m => { try { const p = await this.crypto.enc(frame(0, Object.assign({ from: this.cid }, m))); cl.publish(this.crypto.topic + '/h', p, { qos: 0 }); } catch (e) {} };
-            this.send({ k: 'rhello' });
-            setTimeout(() => { if (!welcomed) { try { cl.end(true); } catch (e) {} this.cl = null; res(false); } }, 6000);
+            this.send({ k: 'rhello' }); nlog('отправлен вход в комнату через', url);
+            setTimeout(() => { if (!welcomed) { nlog('ведущий не ответил через', url, '(6 с)'); try { cl.end(true); } catch (e) {} this.cl = null; res(false); } }, 6000);
           });
           cl.on('message', async (t, payload) => {
             let f; try { f = unframe(await this.crypto.dec(payload)); } catch (e) { return; }
             this.lastSeen = Date.now();
             if (f.type === 1) return asm(f.head, f.data);
-            if (f.head.k === 'rwelcome') { if (!welcomed) { welcomed = true; res(true); } return; }
+            if (f.head.k === 'rwelcome') { if (!welcomed) { welcomed = true; nlog('ведущий ответил через', url, '— вошли'); res(true); } return; }
             if (f.head.k === 'rping') return;
             if (f.head.k === 'rtc-answer') { if (this.rtcPc) this.rtcPc.setRemoteDescription({ type: 'answer', sdp: f.head.sdp }).catch(() => {}); return; }
             this.h.msg(f.head);
@@ -3295,13 +3299,14 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
         const dc = pc.createDataChannel('d', { ordered: true }); dc.binaryType = 'arraybuffer';
         const asm = this.asm || (this.asm = makeAssembler(m => this.h.msg(m)));
         dc.onmessage = ev => { let f; try { f = unframe(new Uint8Array(ev.data)); } catch (x) { return; } this.lastSeen = Date.now(); if (f.type === 1) return asm(f.head, f.data); if (f.head.k === 'rping') return; this.h.msg(f.head); };
-        dc.onopen = () => { this.dc = dc; this.send = m => { if (dc.readyState === 'open') { try { dc.send(frame(0, m)); return; } catch (e) {} } relaySend(m); }; this.mode = 'relay'; this.h.upgraded && this.h.upgraded('p2p'); };
+        dc.onopen = () => { nlog('прямой канал открыт'); this.dc = dc; this.send = m => { if (dc.readyState === 'open') { try { dc.send(frame(0, m)); return; } catch (e) {} } relaySend(m); }; this.mode = 'relay'; this.h.upgraded && this.h.upgraded('p2p'); };
         dc.onclose = () => { if (this.dc === dc) { this.dc = null; this.send = relaySend; this.h.upgraded && this.h.upgraded('relay'); } };
         await pc.setLocalDescription(await pc.createOffer()); await waitGather(pc, 2500);
-        relaySend({ k: 'rtc-offer', sdp: pc.localDescription.sdp });
+        relaySend({ k: 'rtc-offer', sdp: pc.localDescription.sdp }); nlog('прямой канал: предложение отправлено');
+        pc.addEventListener('connectionstatechange', () => nlog('прямой канал:', pc.connectionState));
       } catch (e) { console.warn('rtc upgrade', e); }
     }
-    lost() { if (this.stopped || !this.mode) return; this.teardown(); this.h.status('🟠 Связь потеряна, переподключаюсь…'); this.h.closed && this.h.closed(); setTimeout(() => this.tryConnect(), 1500); }
+    lost() { if (this.stopped || !this.mode) return; nlog('связь потеряна (' + this.mode + ')'); this.teardown(); this.h.status('🟠 Связь потеряна, переподключаюсь…'); this.h.closed && this.h.closed(); setTimeout(() => this.tryConnect(), 1500); }
   }
   Object.assign(G, { HostNet, ClientNet, roomCrypto });
 })();
@@ -3844,10 +3849,22 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
       setTimeout(() => fin(false, 'нет ответа за 7 с'), 7000);
     });
   }
+  // ретранслятор не просто подключается, а пересылает сообщения (маленькое и крупное, как картинка)
+  function echo(url) {
+    return new Promise((res, rej) => {
+      const t0 = performance.now(), topic = 'svoyaigra/diag/' + G.uid(10); let got = 0, done = false;
+      const cl = mqtt.connect(url, { connectTimeout: 7000, reconnectPeriod: 0, clientId: 'diag-' + G.uid(8) });
+      const fin = (ok, msg) => { if (done) return; done = true; try { cl.end(true); } catch (e) {} ok ? res(msg) : rej(new Error(msg)); };
+      cl.on('connect', () => cl.subscribe(topic, {}, () => { cl.publish(topic, new Uint8Array(2000)); cl.publish(topic, new Uint8Array(100 * 1024)); }));
+      cl.on('message', (t, p) => { got++; if (got === 2) fin(true, 'пересылает, ' + Math.round(performance.now() - t0) + ' мс'); });
+      cl.on('error', e => fin(false, e && e.message || 'ошибка'));
+      setTimeout(() => fin(false, got ? 'крупные сообщения не проходят' : 'сообщения не проходят'), 10000);
+    });
+  }
   const TESTS = () => [
     ['Сайт открылся', 'сайт', async () => location.host || 'файл с компьютера'],
     ['Сервер соединения PeerJS', 'p2p', peerjs],
-    ...G.NET_BROKERS.map(u => ['Ретранслятор ' + u.replace(/^wss:\/\//, '').replace(/\/mqtt$/, ''), 'relay', () => broker(u)]),
+    ...G.NET_BROKERS.map(u => ['Ретранслятор ' + u.replace(/^wss:\/\//, '').replace(/\/mqtt$/, ''), 'relay', () => echo(u)]),
     ...G.NET_ICE.filter(s => String(s.urls).startsWith('stun')).flatMap(s => [].concat(s.urls).slice(0, 1).map(u => ['STUN ' + u.replace(/^stun:/, ''), 'stun', () => ice({ urls: u }, 'srflx')])),
     ...G.NET_ICE.filter(s => String(s.urls).includes('turn:')).map(s => ['TURN ' + [].concat(s.urls)[0].replace(/^turn:/, ''), 'turn', () => ice(s, 'relay')]),
   ];
@@ -3865,7 +3882,9 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
       const ok = k => res.some(([t, o]) => t[1] === k && o);
       const p2p = (ok('p2p') || ok('relay')) && (ok('stun') || ok('turn')), relay = ok('relay');
       ver.innerHTML = p2p || relay ? `<p class="ok">👍 Играть можно: ${p2p ? 'прямое соединение' : ''}${p2p && relay ? ' и ' : ''}${relay ? 'ретранслятор' : ''} работают.</p>` : `<p class="bad">⛔ Ни прямое соединение, ни ретрансляторы недоступны — нужен VPN. Отправьте отчёт ведущему.</p>`;
-      m._report = 'Своя игра — проверка связи ' + new Date().toLocaleString('ru-RU') + ' (версия ' + G.VER + ')\n' + res.map(([t, o, v]) => (o ? '✅ ' : '❌ ') + t[0] + ' — ' + v).join('\n');
+      const L = LS.get('si-netlog', []);
+      m._report = 'Своя игра — проверка связи ' + new Date().toLocaleString('ru-RU') + ' (версия ' + G.VER + ')\n' + res.map(([t, o, v]) => (o ? '✅ ' : '❌ ') + t[0] + ' — ' + v).join('\n') + (L.length ? '\n\nЖурнал входа:\n' + L.slice(-25).join('\n') : '');
+      if (L.length) ver.innerHTML += `<details><summary>Журнал последних попыток входа</summary><pre class="nlog">${esc(L.slice(-25).join('\n'))}</pre></details>`;
     };
     m.querySelector('#dagain').onclick = run;
     m.querySelector('#dcopy').onclick = async ev => { try { await navigator.clipboard.writeText(m._report || ''); ev.target.textContent = '✔ Скопировано'; } catch (e) { prompt('Отчёт:', m._report || ''); } };

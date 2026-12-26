@@ -29,10 +29,22 @@
       setTimeout(() => fin(false, 'нет ответа за 7 с'), 7000);
     });
   }
+  // ретранслятор не просто подключается, а пересылает сообщения (маленькое и крупное, как картинка)
+  function echo(url) {
+    return new Promise((res, rej) => {
+      const t0 = performance.now(), topic = 'svoyaigra/diag/' + G.uid(10); let got = 0, done = false;
+      const cl = mqtt.connect(url, { connectTimeout: 7000, reconnectPeriod: 0, clientId: 'diag-' + G.uid(8) });
+      const fin = (ok, msg) => { if (done) return; done = true; try { cl.end(true); } catch (e) {} ok ? res(msg) : rej(new Error(msg)); };
+      cl.on('connect', () => cl.subscribe(topic, {}, () => { cl.publish(topic, new Uint8Array(2000)); cl.publish(topic, new Uint8Array(100 * 1024)); }));
+      cl.on('message', (t, p) => { got++; if (got === 2) fin(true, 'пересылает, ' + Math.round(performance.now() - t0) + ' мс'); });
+      cl.on('error', e => fin(false, e && e.message || 'ошибка'));
+      setTimeout(() => fin(false, got ? 'крупные сообщения не проходят' : 'сообщения не проходят'), 10000);
+    });
+  }
   const TESTS = () => [
     ['Сайт открылся', 'сайт', async () => location.host || 'файл с компьютера'],
     ['Сервер соединения PeerJS', 'p2p', peerjs],
-    ...G.NET_BROKERS.map(u => ['Ретранслятор ' + u.replace(/^wss:\/\//, '').replace(/\/mqtt$/, ''), 'relay', () => broker(u)]),
+    ...G.NET_BROKERS.map(u => ['Ретранслятор ' + u.replace(/^wss:\/\//, '').replace(/\/mqtt$/, ''), 'relay', () => echo(u)]),
     ...G.NET_ICE.filter(s => String(s.urls).startsWith('stun')).flatMap(s => [].concat(s.urls).slice(0, 1).map(u => ['STUN ' + u.replace(/^stun:/, ''), 'stun', () => ice({ urls: u }, 'srflx')])),
     ...G.NET_ICE.filter(s => String(s.urls).includes('turn:')).map(s => ['TURN ' + [].concat(s.urls)[0].replace(/^turn:/, ''), 'turn', () => ice(s, 'relay')]),
   ];
@@ -50,7 +62,9 @@
       const ok = k => res.some(([t, o]) => t[1] === k && o);
       const p2p = (ok('p2p') || ok('relay')) && (ok('stun') || ok('turn')), relay = ok('relay');
       ver.innerHTML = p2p || relay ? `<p class="ok">👍 Играть можно: ${p2p ? 'прямое соединение' : ''}${p2p && relay ? ' и ' : ''}${relay ? 'ретранслятор' : ''} работают.</p>` : `<p class="bad">⛔ Ни прямое соединение, ни ретрансляторы недоступны — нужен VPN. Отправьте отчёт ведущему.</p>`;
-      m._report = 'Своя игра — проверка связи ' + new Date().toLocaleString('ru-RU') + ' (версия ' + G.VER + ')\n' + res.map(([t, o, v]) => (o ? '✅ ' : '❌ ') + t[0] + ' — ' + v).join('\n');
+      const L = LS.get('si-netlog', []);
+      m._report = 'Своя игра — проверка связи ' + new Date().toLocaleString('ru-RU') + ' (версия ' + G.VER + ')\n' + res.map(([t, o, v]) => (o ? '✅ ' : '❌ ') + t[0] + ' — ' + v).join('\n') + (L.length ? '\n\nЖурнал входа:\n' + L.slice(-25).join('\n') : '');
+      if (L.length) ver.innerHTML += `<details><summary>Журнал последних попыток входа</summary><pre class="nlog">${esc(L.slice(-25).join('\n'))}</pre></details>`;
     };
     m.querySelector('#dagain').onclick = run;
     m.querySelector('#dcopy').onclick = async ev => { try { await navigator.clipboard.writeText(m._report || ''); ev.target.textContent = '✔ Скопировано'; } catch (e) { prompt('Отчёт:', m._report || ''); } };

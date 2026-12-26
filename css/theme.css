@@ -209,3 +209,4 @@ html.tv .lobby .logo img{max-height:18vh}html.tv .tvqr{padding:12px 22px;gap:22p
 
 .diag{display:flex;flex-direction:column;gap:4px}.drow{display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:10px;background:var(--surf);font-size:14px}.drow small{white-space:nowrap}
 .dverdict p{margin:8px 0 0;font-weight:700}.dverdict .ok{color:#5ef0a6}.dverdict .bad{color:#ff8a8a}
+.nlog{white-space:pre-wrap;font-size:12px;max-height:200px;overflow:auto;background:rgba(0,0,0,.3);padding:8px;border-radius:10px}
