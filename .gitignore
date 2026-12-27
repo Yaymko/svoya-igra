@@ -1,3 +1,4 @@
 node_modules/
 tests/out/
 *.siq
+tests/package-lock.json
