@@ -401,6 +401,11 @@ html.tv .lobby .logo img{max-height:18vh}html.tv .tvqr{padding:12px 22px;gap:22p
 .diag{display:flex;flex-direction:column;gap:4px}.drow{display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:10px;background:var(--surf);font-size:14px}.drow small{white-space:nowrap}
 .dverdict p{margin:8px 0 0;font-weight:700}.dverdict .ok{color:#5ef0a6}.dverdict .bad{color:#ff8a8a}
 .nlog{white-space:pre-wrap;font-size:12px;max-height:200px;overflow:auto;background:rgba(0,0,0,.3);padding:8px;border-radius:10px}
+/* маленькие видео и картинки растягиваем до нормального размера (сохраняя пропорции) */
+video.m{height:min(56vh,max(200px,calc(100vh - 400px)));width:auto;max-width:100%;background:#000}
+.mrow video.m{height:min(46vh,max(160px,calc(100vh - 400px)))}
+#stage>.mw>img.m,#stage>.mgrp>.mw>img.m{min-height:min(36vh,320px);object-fit:contain}
+html.tv video.m{height:min(66vh,max(200px,calc(100vh - 330px)))}
 </style>
 </head>
 <body>
