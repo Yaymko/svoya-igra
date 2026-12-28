@@ -406,6 +406,7 @@ video.m{height:min(56vh,max(200px,calc(100vh - 400px)));width:auto;max-width:100
 .mrow video.m{height:min(46vh,max(160px,calc(100vh - 400px)))}
 #stage>.mw>img.m,#stage>.mgrp>.mw>img.m{min-height:min(36vh,320px);object-fit:contain}
 html.tv video.m{height:min(66vh,max(200px,calc(100vh - 330px)))}
+.mw.vid{flex-direction:column;align-items:center}.mw.vid video.m{flex:none}.mw.vid .abar{width:min(640px,90%)}
 </style>
 </head>
 <body>
@@ -3353,7 +3354,7 @@ Object.assign(G, { TEAMS, VER, $, $$, esc, LS, uid, sleep, URLP, SND, IDB, FUZ, 
     const ld = it.key && !MEDIA[it.key] ? ' ld' : '';
     if (it.type === 'image') return `<div class="mw${ld}"><img class="m" ${src} alt=""></div>`;
     if (it.type === 'audio') return `<div class="mw aud${ld}"><div class="note">🎵</div><audio class="m" ${src} ${a} ${auto ? '' : 'controls'}></audio>${auto ? '<div class="abar"><i></i></div>' : ''}</div>`;
-    if (it.type === 'video') return `<div class="mw${ld}"><video class="m" ${src} ${a} playsinline ${auto ? '' : 'controls'}></video>${auto ? '<div class="abar"><i></i></div>' : ''}</div>`;
+    if (it.type === 'video') return `<div class="mw vid${ld}"><video class="m" ${src} ${a} playsinline ${auto ? '' : 'controls'}></video>${auto ? '<div class="abar"><i></i></div>' : ''}</div>`;
     if (it.type === 'html') return `<div class="mw${ld}"><iframe class="m" ${src} sandbox="allow-scripts"></iframe></div>`;
     return `<div class="qtext">${esc(it.v)}</div>`;
   }

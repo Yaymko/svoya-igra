@@ -35,7 +35,7 @@
     const ld = it.key && !MEDIA[it.key] ? ' ld' : '';
     if (it.type === 'image') return `<div class="mw${ld}"><img class="m" ${src} alt=""></div>`;
     if (it.type === 'audio') return `<div class="mw aud${ld}"><div class="note">🎵</div><audio class="m" ${src} ${a} ${auto ? '' : 'controls'}></audio>${auto ? '<div class="abar"><i></i></div>' : ''}</div>`;
-    if (it.type === 'video') return `<div class="mw${ld}"><video class="m" ${src} ${a} playsinline ${auto ? '' : 'controls'}></video>${auto ? '<div class="abar"><i></i></div>' : ''}</div>`;
+    if (it.type === 'video') return `<div class="mw vid${ld}"><video class="m" ${src} ${a} playsinline ${auto ? '' : 'controls'}></video>${auto ? '<div class="abar"><i></i></div>' : ''}</div>`;
     if (it.type === 'html') return `<div class="mw${ld}"><iframe class="m" ${src} sandbox="allow-scripts"></iframe></div>`;
     return `<div class="qtext">${esc(it.v)}</div>`;
   }

@@ -215,3 +215,4 @@ video.m{height:min(56vh,max(200px,calc(100vh - 400px)));width:auto;max-width:100
 .mrow video.m{height:min(46vh,max(160px,calc(100vh - 400px)))}
 #stage>.mw>img.m,#stage>.mgrp>.mw>img.m{min-height:min(36vh,320px);object-fit:contain}
 html.tv video.m{height:min(66vh,max(200px,calc(100vh - 330px)))}
+.mw.vid{flex-direction:column;align-items:center}.mw.vid video.m{flex:none}.mw.vid .abar{width:min(640px,90%)}
